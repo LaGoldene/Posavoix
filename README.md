@@ -27,9 +27,11 @@ L'autotune ne retarde la voix que de 9 ms. Les instruments VST3 ne sont pas pris
 
 Au premier lancement, un panneau à droite propose d'apprendre Posavoix en faisant un premier morceau : micro, musique, voix, écoute, preset,
 effet, annulation, fichier final. Il entoure le bouton à cliquer et coche ce qui est fait. La croix le ferme à tout moment, et
-« Aide », en haut à droite, le rouvre là où il s'est arrêté. Il se fait toujours dans un projet neuf : les autres projets ne changent pas.
+« Aide », puis « Tutoriel », le rouvre là où il s'est arrêté. Il se fait toujours dans un projet neuf : les autres projets ne changent pas.
 
 ## Raccourcis
+
+La liste complète, clavier et souris, est dans le studio : touche F1, ou « Aide » puis « Raccourcis ».
 
 | Touche | Action |
 |---|---|
@@ -40,11 +42,12 @@ effet, annulation, fichier final. Il entoure le bouton à cliquer et coche ce qu
 | F | Montrer ou cacher les effets de la piste |
 | Ctrl+D | Dupliquer le clip à la suite |
 | Ctrl+C, Ctrl+V | Copier le clip, le coller au curseur |
-| Suppr | Supprimer le clip |
+| Suppr, Retour arrière | Supprimer le clip |
 | Ctrl+Z, Ctrl+Y | Annuler, rétablir |
 | Ctrl+S | Enregistrer le projet |
 | Ctrl+N, Ctrl+O | Nouveau projet, ouvrir un projet |
 | Ctrl+I, Ctrl+E | Importer, exporter |
+| F1 | Montrer ou cacher la liste des raccourcis |
 
 À la souris : tirer un clip le déplace, tirer un bord le raccourcit, tirer un des deux points du haut fait un fondu.
 Alt coupe l'aimant. Clic droit sur un clip : toutes les actions.

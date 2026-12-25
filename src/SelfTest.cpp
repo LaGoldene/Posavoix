@@ -563,6 +563,72 @@ int runInterfaceTest (const juce::File& folder)
         pump (100);
         report.check (main.getEffects().makePresetMenu().getNumItems() > 12 && main.getEffects().makeAddMenu().getNumItems() > 8, "les menus se construisent");
 
+        // La liste des raccourcis, ouverte par F1 ou par le menu « Aide ».
+        {
+            const auto helpMenu = main.makeHelpMenu();
+            juce::StringArray help;
+
+            for (juce::PopupMenu::MenuItemIterator i (helpMenu); i.next();)
+                help.add (i.getItem().text);
+
+            report.check (help.size() == 2 && help[0] == "Tutoriel" && help[1].startsWith ("Raccourcis"), "Aide : le tutoriel et les raccourcis", help.joinIntoString (", "));
+
+            std::vector<juce::KeyPress> keys;
+            juce::StringArray doubles;
+
+            for (auto& s : main.getShortcuts())
+                for (auto& k : s.presses)
+                {
+                    if (std::find (keys.begin(), keys.end(), k) != keys.end())
+                        doubles.add (k.getTextDescription());
+
+                    keys.push_back (k);
+                }
+
+            report.check (keys.size() == 18 && doubles.isEmpty(), "raccourcis : une seule action par touche", juce::String (keys.size()) + " touches, doubles : " + doubles.joinIntoString (", "));
+
+            press (juce::KeyPress::F1Key);
+            pump (100);
+            auto window = main.getShortcutsWindow();
+            report.check (window != nullptr && window->isVisible(), "F1 montre les raccourcis");
+
+            if (window != nullptr)
+            {
+                snapshot (*window, "15-raccourcis");
+                const bool wasPlaying = session.edit->getTransport().isPlaying();
+                const bool taken = window->keyPressed (juce::KeyPress (juce::KeyPress::spaceKey));
+                pump (50);
+                report.check (taken && session.edit->getTransport().isPlaying() != wasPlaying, "les touches marchent aussi depuis la liste");
+                press (juce::KeyPress::spaceKey);
+
+                // Étroite ou large : chaque texte tient dans la fenêtre et n'en touche pas un autre.
+                for (int width : { 900, 480 })
+                {
+                    window->setSize (width, 500);
+                    pump (50);
+                    auto& view = window->getView();
+                    int problems = 0;
+
+                    for (auto a : view.getChildren())
+                    {
+                        problems += view.getLocalBounds().contains (a->getBounds()) ? 0 : 1;
+
+                        for (auto b : view.getChildren())
+                            problems += a < b && a->getBounds().intersects (b->getBounds()) ? 1 : 0;
+                    }
+
+                    report.check (view.getNumChildComponents() > 60 && problems == 0, "liste des raccourcis en " + juce::String (width) + " de large", juce::String (problems) + " textes mal places");
+                    snapshot (*window, "15-raccourcis-" + juce::String (width));
+                }
+
+                window->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+                report.check (! window->isVisible(), "Echap ferme la liste");
+                press (juce::KeyPress::F1Key);
+                press (juce::KeyPress::F1Key);
+                report.check (! window->isVisible(), "F1 la montre puis la cache");
+            }
+        }
+
         // Un plugin VST3 dans le panneau, avec sa fenêtre.
         if (const auto samples = folder.getSiblingFile ("plugins-essai").getChildFile ("normaux"); samples.isDirectory())
         {

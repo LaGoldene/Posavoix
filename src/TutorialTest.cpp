@@ -211,7 +211,7 @@ namespace
 
             collect (main);
 
-            for (const auto& menu : { main.makeProjectMenu(), main.getEffects().makePresetMenu(), main.getEffects().makeAddMenu() })
+            for (const auto& menu : { main.makeProjectMenu(), main.makeHelpMenu(), main.getEffects().makePresetMenu(), main.getEffects().makeAddMenu() })
                 for (juce::PopupMenu::MenuItemIterator i (menu, true); i.next();)
                     real.add (i.getItem().text);
 

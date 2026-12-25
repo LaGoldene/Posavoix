@@ -363,8 +363,8 @@ MainComponent::MainComponent (te::Engine& engine)
     audioButton.onClick = [this] { showAudioSettings(); };
 
     helpButton.setButtonText (U ("Aide"));
-    helpButton.setTooltip (U ("Ouvrir ou fermer le tutoriel"));
-    helpButton.onClick = [this] { if (tutorial.isOpen()) tutorial.close(); else tutorial.open(); };
+    helpButton.setTooltip (U ("Le tutoriel et la liste des raccourcis"));
+    helpButton.onClick = [this] { makeHelpMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (helpButton)); };
 
     inputTitle.setText (U ("Micro"), juce::dontSendNotification);
     inputTitle.setColour (juce::Label::textColourId, theme::dimText);
@@ -513,6 +513,7 @@ MainComponent::~MainComponent()
     session.engine.getDeviceManager().removeChangeListener (this);
     importPool.removeAllJobs (true, 10000);
     libraryWindow.reset();
+    shortcutsWindow.reset();
     session.close();
     session.onProjectClosing = nullptr;
     juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
@@ -588,30 +589,52 @@ void MainComponent::resized()
     latency.setBounds (bottom.removeFromRight (120));
 }
 
+std::vector<Shortcut> MainComponent::makeShortcuts()
+{
+    using K = juce::KeyPress;
+    const auto key = [] (int code) { return K (code, 0, 0); };
+    const auto ctrl = [] (int code) { return K (code, juce::ModifierKeys::commandModifier, 0); };
+    const auto sound = U ("Écouter et enregistrer"), editing = U ("Montage"), project = U ("Projet"), windows = U ("Fenêtres");
+
+    return { { sound,   U ("Espace"),       U ("Lecture / arrêt"),                              { key (K::spaceKey) },  [this] { session.togglePlay(); } },
+             { sound,   "R",                U ("Commencer ou arrêter l'enregistrement"),        { key ('r') },          [this] { toggleRecord(); } },
+             { sound,   U ("Début"),        U ("Revenir au début"),                             { key (K::homeKey) },   [this] { session.returnToStart(); } },
+             { editing, "S",                U ("Couper le clip au curseur"),                    { key ('s') },          [this] { arrange.splitAtPlayhead(); } },
+             { editing, "Ctrl + C",         U ("Copier le clip"),                               { ctrl ('c') },         [this] { arrange.copySelection(); } },
+             { editing, "Ctrl + V",         U ("Coller au curseur, sur la piste choisie"),      { ctrl ('v') },         [this] { pasteAtPlayhead(); } },
+             { editing, "Ctrl + D",         U ("Dupliquer le clip à la suite"),                 { ctrl ('d') },         [this] { arrange.duplicateSelection(); } },
+             { editing, U ("Suppr ou Retour arrière"), U ("Supprimer le clip"),                 { key (K::deleteKey), key (K::backspaceKey) }, [this] { arrange.deleteSelection(); } },
+             { editing, "Ctrl + Z",         U ("Annuler"),                                      { ctrl ('z') },         [this] { undoButton.onClick(); } },
+             { editing, "Ctrl + Y",         U ("Rétablir"),                                     { ctrl ('y') },         [this] { redoButton.onClick(); } },
+             { project, "Ctrl + S",         U ("Enregistrer le projet"),                        { ctrl ('s') },         [this] { saveProject(); } },
+             { project, "Ctrl + N",         U ("Nouveau projet"),                               { ctrl ('n') },         [this] { newProject(); } },
+             { project, "Ctrl + O",         U ("Ouvrir un projet"),                             { ctrl ('o') },         [this] { openProject(); } },
+             { project, "Ctrl + I",         U ("Importer un son"),                              { ctrl ('i') },         [this] { chooseImport(); } },
+             { project, "Ctrl + E",         U ("Exporter la chanson"),                          { ctrl ('e') },         [this] { exportSong(); } },
+             { windows, "F",                U ("Montrer ou cacher les effets de la piste"),     { key ('f') },          [this] { showEffects (! effects.isVisible()); } },
+             { windows, "F1",               U ("Montrer ou cacher cette liste"),                { key (K::F1Key) },     [this] { toggleShortcuts(); } },
+             { windows, U ("Échap"),        U ("Fermer cette liste ou la bibliothèque en ligne") } };
+}
+
 bool MainComponent::keyPressed (const juce::KeyPress& key)
 {
-    const auto ctrl = juce::ModifierKeys::commandModifier;
-    const auto is = [&key] (int code, int mods = 0) { return key == juce::KeyPress (code, mods, 0); };
+    for (auto& s : shortcuts)
+        for (auto& press : s.presses)
+            if (key == press)
+                return s.run(), true;
 
-    if (is (juce::KeyPress::spaceKey))                          session.togglePlay();
-    else if (is ('r'))                                          toggleRecord();
-    else if (is (juce::KeyPress::homeKey))                      session.returnToStart();
-    else if (is ('s', ctrl))                                    saveProject();
-    else if (is ('n', ctrl))                                    newProject();
-    else if (is ('o', ctrl))                                    openProject();
-    else if (is ('i', ctrl))                                    chooseImport();
-    else if (is ('e', ctrl))                                    exportSong();
-    else if (is ('z', ctrl))                                    undoButton.onClick();
-    else if (is ('y', ctrl))                                    redoButton.onClick();
-    else if (is ('s'))                                          arrange.splitAtPlayhead();
-    else if (is ('d', ctrl))                                    arrange.duplicateSelection();
-    else if (is ('c', ctrl))                                    arrange.copySelection();
-    else if (is ('v', ctrl))                                    pasteAtPlayhead();
-    else if (is ('f'))                                          showEffects (! effects.isVisible());
-    else if (is (juce::KeyPress::deleteKey) || is (juce::KeyPress::backspaceKey))   arrange.deleteSelection();
-    else                                                        return false;
+    return false;
+}
 
-    return true;
+void MainComponent::toggleShortcuts()
+{
+    if (shortcutsWindow == nullptr)
+        shortcutsWindow = std::make_unique<ShortcutsWindow> (shortcuts, *this);
+
+    if (shortcutsWindow->isVisible())
+        shortcutsWindow->setVisible (false);
+    else
+        shortcutsWindow->open();
 }
 
 void MainComponent::pasteAtPlayhead()
@@ -893,6 +916,15 @@ juce::PopupMenu MainComponent::makeProjectMenu()
     m.addItem (juce::PopupMenu::Item (U ("Enregistrer une copie sous…")).setAction ([this] { saveProjectAs(); }));
     m.addSeparator();
     m.addItem (juce::PopupMenu::Item (U ("Afficher le dossier du projet")).setAction ([this] { session.getProjectFile().revealToUser(); }));
+    return m;
+}
+
+juce::PopupMenu MainComponent::makeHelpMenu()
+{
+    juce::PopupMenu m;
+    m.addItem (juce::PopupMenu::Item (U ("Tutoriel")).setTicked (tutorial.isOpen())
+                  .setAction ([this] { if (tutorial.isOpen()) tutorial.close(); else tutorial.open(); }));
+    m.addItem (juce::PopupMenu::Item (U ("Raccourcis   (F1)")).setAction ([this] { toggleShortcuts(); }));
     return m;
 }
 

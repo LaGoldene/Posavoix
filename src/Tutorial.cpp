@@ -514,7 +514,7 @@ TutorialPanel::Content TutorialPanel::makeContent() const
             c.actions = { { U ("Garde ton travail : « Projet », puis « Enregistrer le projet ».") },
                           { U ("Une deuxième voix ? Clique sur « Ajouter une piste ».") },
                           { U ("Double-clique sur le nom d'une piste pour la renommer.") } };
-            c.note = U ("Pour refaire le tutoriel : « Aide », en haut à droite.");
+            c.note = U ("Pour refaire le tutoriel ou voir les raccourcis : « Aide », en haut à droite.");
             c.next = U ("Fermer");
             break;
     }

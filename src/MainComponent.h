@@ -4,6 +4,7 @@
 #include "ArrangeView.h"
 #include "EffectsPanel.h"
 #include "LibraryWindow.h"
+#include "ShortcutsWindow.h"
 #include "Tutorial.h"
 
 //==============================================================================
@@ -65,6 +66,13 @@ public:
     TutorialPanel& getTutorial()        { return tutorial; }
 
     juce::PopupMenu makeProjectMenu();
+    juce::PopupMenu makeHelpMenu();
+
+    /** Toutes les touches du studio. La liste affichée et ce que font les touches viennent d'ici. */
+    const std::vector<Shortcut>& getShortcuts() const   { return shortcuts; }
+    /** Montre la liste des raccourcis, ou la cache si elle est déjà là. */
+    void toggleShortcuts();
+    ShortcutsWindow* getShortcutsWindow()               { return shortcutsWindow.get(); }
 
     juce::File projectsFolder { Session::getProjectsFolder() };     // là où naissent les nouveaux projets
 
@@ -85,6 +93,7 @@ private:
     void pasteAtPlayhead();
     void rememberProject();
     void refreshInputList();
+    std::vector<Shortcut> makeShortcuts();
     void refreshTransport();
     void askForName (const juce::String& title, const juce::String& message, const juce::String& initial,
                      std::function<void (juce::String)>);
@@ -97,6 +106,8 @@ private:
     EffectsPanel effects { session };
     OnlineLibrary online;
     std::unique_ptr<LibraryWindow> libraryWindow;
+    std::unique_ptr<ShortcutsWindow> shortcutsWindow;
+    const std::vector<Shortcut> shortcuts { makeShortcuts() };
 
     juce::TextButton projectButton, importButton, exportButton, undoButton, redoButton, splitButton, audioButton, clickButton, monitorButton, helpButton;
     IconButton toStart, play, record;

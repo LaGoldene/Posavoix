@@ -1,7 +1,7 @@
 # Posavoix - logiciel libre (AGPL v3)
 cmake_minimum_required(VERSION 3.22)
 
-project(Posavoix VERSION 0.5.0 LANGUAGES C CXX)
+project(Posavoix VERSION 0.5.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -60,6 +60,7 @@ target_sources(Posavoix PRIVATE
     src/Session.cpp
     src/ArrangeView.cpp
     src/Tutorial.cpp
+    src/ShortcutsWindow.cpp
     src/MainComponent.cpp
     src/SelfTest.cpp
     src/EffectTest.cpp
