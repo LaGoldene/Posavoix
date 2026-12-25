@@ -1,0 +1,18 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #12141b; color: #e8eaf2; font: 16px/1.5 'Segoe UI', system-ui, sans-serif; }
+main { max-width: 860px; margin: 0 auto; padding: 40px 20px 80px; }
+h1 { margin: 0 0 8px; font-size: 30px; line-height: 1.2; }
+h2 { margin: 40px 0 8px; font-size: 20px; }
+p { margin: 0 0 16px; }
+a { color: #5ce1c6; }
+.dim { color: #a3aabd; }
+.card { margin: 0 0 12px; padding: 16px; border-radius: 10px; background: #1a1d27; overflow-wrap: anywhere; }
+.card h3 { margin: 0; font-size: 17px; }
+.card ul { margin: 8px 0; padding-left: 20px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+input { flex: 1 1 260px; padding: 10px 12px; border: 1px solid #3a4056; border-radius: 8px; background: #1a1d27; color: inherit; font: inherit; }
+button, .button { display: inline-block; padding: 10px 16px; border: 0; border-radius: 8px; background: #242836; color: #e8eaf2; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+.main { background: #5ce1c6; color: #12141b; }
+.danger { color: #ff8a8d; }
+:focus-visible { outline: 2px solid #5ce1c6; outline-offset: 2px; }

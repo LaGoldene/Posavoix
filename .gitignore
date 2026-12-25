@@ -1,0 +1,9 @@
+/build/
+/.deps/
+/selftest*/
+/*.exe
+/*.zip
+node_modules/
+.vercel/
+.env*
+!.env.example

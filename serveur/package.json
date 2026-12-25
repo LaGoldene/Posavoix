@@ -1,0 +1,21 @@
+{
+  "name": "bibliotheque-presets",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "test": "node --test tests/app.test.mjs tests/mise-en-ligne.test.mjs",
+    "local": "node tests/local.mjs",
+    "en-ligne": "node mettre-en-ligne.mjs"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "1.2.2"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.4"
+  }
+}

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Modération des presets</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+<h1>Modération</h1>
+<p class="dim">Les presets signalés. Au troisième signalement, un preset est masqué en attendant ta décision.</p>
+<form id="entry" class="row">
+<input id="key" type="password" autocomplete="off" aria-label="Clé de modération" placeholder="Clé de modération" required>
+<button class="main">Voir les signalements</button>
+</form>
+<p id="state" role="status"></p>
+<div id="list"></div>
+</main>
+<script src="/moderation.js"></script>
+</body>
+</html>

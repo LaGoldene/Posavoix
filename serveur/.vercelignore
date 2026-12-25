@@ -1,0 +1,6 @@
+tests/
+.env*
+*.sql
+schema.mjs
+mettre-en-ligne.mjs
+README.md
