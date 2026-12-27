@@ -7,6 +7,8 @@
 
 void keepAboveStudio (juce::Component& window, juce::Component* studio)
 {
+    theme::darkenTitleBar (window);
+
     if (studio != nullptr && studio->getPeer() != nullptr && window.getPeer() != nullptr)
         SetWindowLongPtrW ((HWND) window.getPeer()->getNativeHandle(), GWLP_HWNDPARENT, (LONG_PTR) studio->getPeer()->getNativeHandle());
 }
@@ -75,6 +77,15 @@ namespace
 }
 
 //==============================================================================
+void StudioUI::warn (const juce::String& text)
+{
+    TRACKTION_LOG (text);
+
+    // Une prise arrêtée par un disque plein est déjà expliquée en français, voir Session::TakeEnd.
+    if (onWarning && ! text.containsIgnoreCase ("disk space"))
+        onWarning (text);
+}
+
 std::unique_ptr<juce::Component> StudioUI::createPluginWindow (te::PluginWindowState& state)
 {
     auto window = dynamic_cast<te::Plugin::WindowState*> (&state);

@@ -16,8 +16,8 @@ namespace
         {
             title.setText (param.name, juce::dontSendNotification);
             title.setJustificationType (juce::Justification::centred);
-            title.setFont (juce::FontOptions (13.0f));
-            title.setColour (juce::Label::textColourId, theme::dimText);
+            title.setFont (theme::label (14.0f));
+            title.setColour (juce::Label::textColourId, theme::text.darker (0.2f));
             title.setMinimumHorizontalScale (0.8f);
             title.setInterceptsMouseClicks (false, false);
             addAndMakeVisible (title);
@@ -33,7 +33,12 @@ namespace
 
         void refresh()
         {
-            const auto value = effect->getValue (index);
+            auto value = effect->getValue (index);
+
+            // Un autotune qui suit le projet montre la tonalité dont il se sert vraiment.
+            if (index <= StudioEffect::scaleParam && effect->isFollowingKey())
+                if (const auto key = ProjectKey::getKeyAt (effect->edit, effect->edit.getTransport().getPosition().inSeconds()))
+                    value = index == StudioEffect::keyParam ? (float) key->root : key->minor ? 2.0f : 1.0f;
 
             if (! knob.isMouseButtonDown())
                 knob.setValue (value, juce::dontSendNotification);
@@ -83,14 +88,23 @@ namespace
             list.addItemList (param.choices, 1);
             list.setTooltip (param.help);
             list.setWantsKeyboardFocus (false);
-            list.onChange = [this] { beginUndoStep (*effect); effect->setValue (index, (float) list.getSelectedItemIndex()); };
+            list.onChange = [this]
+            {
+                const auto chosen = list.getSelectedItemIndex();
+                beginUndoStep (*effect);
+
+                // Choisir une tonalité ici, c'est ne plus suivre celle du projet.
+                if (index <= StudioEffect::scaleParam && effect->isFollowingKey())
+                    effect->setFollowingKey (false);
+
+                effect->setValue (index, (float) chosen);
+            };
             addAndMakeVisible (list);
         }
 
         void setUpToggle()
         {
             toggle.setTooltip (param.help);
-            toggle.setColour (juce::TextButton::buttonColourId, theme::line);
             toggle.setWantsKeyboardFocus (false);
             toggle.setMouseClickGrabsKeyboardFocus (false);
             toggle.onClick = [this] { beginUndoStep (*effect); effect->setValue (index, effect->getValue (index) >= 0.5f ? 0.0f : 1.0f); };
@@ -116,10 +130,8 @@ namespace
         void paint (juce::Graphics& g) override
         {
             const auto area = getPlot();
-            g.setColour (theme::background);
-            g.fillRoundedRectangle (getLocalBounds().toFloat(), 5.0f);
-
-            g.setFont (11.0f);
+            theme::drawWell (g, getLocalBounds().toFloat());
+            g.setFont (theme::label (11.5f));
 
             for (auto [f, label] : { std::pair (50.0, "50"), std::pair (100.0, "100"), std::pair (500.0, "500"), std::pair (1000.0, "1k"),
                                      std::pair (5000.0, "5k"), std::pair (10000.0, "10k") })
@@ -168,7 +180,7 @@ namespace
             }
 
             g.setColour (active >= 0 ? theme::text : theme::dimText);
-            g.setFont (juce::FontOptions (12.5f));
+            g.setFont (juce::FontOptions (14.0f));
             g.drawText (describe (active), getLocalBounds().removeFromTop (18).reduced (8, 0), juce::Justification::centredLeft);
         }
 
@@ -304,13 +316,21 @@ namespace
         {
             auto r = getLocalBounds();
             const auto label = r.removeFromBottom (20);
-            const auto bar = r.reduced (0, 2).withSizeKeepingCentre (9, r.getHeight() - 4).toFloat();
-            g.setColour (theme::background);
-            g.fillRoundedRectangle (bar, 3.0f);
-            g.setColour (theme::solo);
-            g.fillRoundedRectangle (bar.withHeight (bar.getHeight() * juce::jlimit (0.0f, 1.0f, shown / 24.0f)), 3.0f);
+            const auto bar = r.reduced (0, 2).withSizeKeepingCentre (12, r.getHeight() - 4).toFloat();
+            theme::drawWell (g, bar, 2.0f);
+
+            // Un segment par décibel et demi, allumé du haut vers le bas.
+            const auto inside = bar.reduced (2.0f).withTrimmedBottom (1.0f);
+            const auto step = inside.getHeight() / 16.0f;
+
+            for (int i = 0; i < 16; ++i)
+            {
+                g.setColour (shown > (float) i * 1.5f + 0.4f ? theme::accent : theme::accent.withMultipliedBrightness (0.2f));
+                g.fillRect (inside.getX(), inside.getY() + (float) i * step, inside.getWidth(), step - 1.0f);
+            }
+
             g.setColour (theme::dimText);
-            g.setFont (12.0f);
+            g.setFont (theme::label (12.5f));
             g.drawText (shown < 0.05f ? juce::String ("0 dB") : "-" + juce::String (juce::roundToInt (shown)) + " dB", label, juce::Justification::centred);
         }
 
@@ -346,12 +366,11 @@ namespace
         void paint (juce::Graphics& g) override
         {
             const auto r = getLocalBounds().reduced (6, 10).toFloat();
-            g.setColour (theme::background);
-            g.fillRoundedRectangle (r, 6.0f);
+            theme::drawWell (g, r);
 
             auto inside = r.reduced (8.0f, 10.0f);
-            g.setColour (shown > 0 ? theme::accent : theme::dimText.withAlpha (0.6f));
-            g.setFont (juce::FontOptions (26.0f, juce::Font::bold));
+            g.setColour (shown > 0 ? theme::lcd : theme::dimText.withAlpha (0.6f));
+            g.setFont (theme::label (28.0f, true));
             g.drawText (shown > 0 ? getNoteName (shown) : U ("–"), inside.removeFromTop (inside.getHeight() * 0.6f), juce::Justification::centred);
 
             // Le trait du milieu est la bonne note ; le point montre où est ta voix, un demi-ton de chaque côté.
@@ -396,6 +415,145 @@ namespace
     };
 
     //==============================================================================
+    /** Autotune : suivre la tonalité du projet, ou garder la sienne. */
+    class FollowView  : public juce::Component,
+                        private juce::Timer
+    {
+    public:
+        explicit FollowView (Effect e) : effect (e)
+        {
+            button.setButtonText (U ("Suivre le projet"));
+            button.setClickingTogglesState (false);
+            button.setWantsKeyboardFocus (false);
+            button.setMouseClickGrabsKeyboardFocus (false);
+            button.setTooltip (U ("Allumé : l'autotune prend la tonalité du projet, et change avec elle. Éteint : il garde celle que tu choisis à côté."));
+            button.onClick = [this] { beginUndoStep (*effect); effect->setFollowingKey (! effect->isFollowingKey()); };
+            addAndMakeVisible (button);
+
+            for (auto& c : choices)
+            {
+                c.setWantsKeyboardFocus (false);
+                c.setMouseClickGrabsKeyboardFocus (false);
+                addChildComponent (c);
+            }
+
+            refresh();
+            startTimerHz (5);
+        }
+
+        void refresh()
+        {
+            const auto time = effect->edit.getTransport().getPosition().inSeconds();
+            const auto key = ProjectKey::getKeyAt (effect->edit, time);
+            const bool follows = effect->isFollowingKey();
+            auto state = (follows ? "1" : "0") + (key.has_value() ? key->getName() : juce::String());
+
+            // L'analyse hésite : on propose les plus probables ici, et elles restent pour qu'on puisse les comparer à l'oreille.
+            std::vector<MusicalKey> wanted;
+
+            if (const auto analysis = ProjectKey::getAnalysis (effect->edit); follows && analysis.has_value() && analysis->status == KeyAnalysis::Status::unsure)
+                if (wanted = analysis->getChoices ((int) choices.size()); key.has_value()
+                     && std::none_of (wanted.begin(), wanted.end(), [&] (auto k) { return k == *key || k == key->getRelative(); }))
+                    wanted.clear();         // une autre, choisie sur le piano
+
+            for (auto k : wanted)
+                state << "|" << k.getName();
+
+            if (std::exchange (shownState, state) == state)
+                return;
+
+            isAsking = ! wanted.empty();
+
+            for (size_t i = 0; i < choices.size(); ++i)
+            {
+                auto& c = choices[i];
+                c.setVisible (i < wanted.size());
+
+                if (i >= wanted.size())
+                    continue;
+
+                const auto k = wanted[i];
+                c.setButtonText (k.getName());
+                c.setTooltip (U ("Essayer ") + k.getName() + U (" : lance la lecture, et garde celle qui sonne juste avec le beat."));
+                c.setToggleState (key.has_value() && (*key == k || key->getRelative() == k), juce::dontSendNotification);
+                c.onClick = [this, k] { beginUndoStep (*effect); ProjectKey::setByHand (effect->edit, { { 0.0, k } }); refresh(); };
+            }
+
+            button.setToggleState (follows, juce::dontSendNotification);
+            name = key.has_value() ? key->getName() : U ("Inconnue");
+            known = key.has_value();
+            lit = follows && known;
+            resized();
+            repaint();
+
+            if (onChange)
+                onChange();
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            auto r = getLocalBounds().reduced (4, 0);
+            g.setFont (theme::label (14.0f));
+            g.setColour (theme::text.darker (0.2f));
+            g.drawText (isAsking ? U ("Laquelle ?") : U ("Projet"), r.removeFromTop (18), juce::Justification::centred);
+
+            if (isAsking)
+            {
+                if (! known)
+                {
+                    g.setColour (theme::solo);
+                    g.setFont (juce::FontOptions (13.0f));
+                    g.drawFittedText (U ("En attendant, toutes\nles notes passent"), r.removeFromBottom (30), juce::Justification::centred, 2, 1.0f);
+                }
+
+                return;
+            }
+
+            const auto screen = r.withTrimmedTop (juce::jmax (4, r.getHeight() / 2 - 42)).removeFromTop (34);
+            theme::drawWell (g, screen.toFloat());
+            g.setColour (lit ? theme::lcd : theme::lcd.withMultipliedAlpha (0.45f));
+            g.setFont (theme::label (17.0f, true));
+            g.drawFittedText (name, screen.reduced (6, 0), juce::Justification::centred, 1, 0.8f);
+
+            if (! known)
+            {
+                g.setColour (theme::dimText);
+                g.setFont (juce::FontOptions (14.0f));
+                g.drawFittedText (U ("Choisis-la en haut,\ndans « Tonalité »"), r.removeFromBottom (30), juce::Justification::centred, 2, 1.0f);
+            }
+        }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (4, 0).withTrimmedTop (18);
+            button.setBounds (r.withTrimmedTop (juce::jmax (4, r.getHeight() / 2 - 42) + 42).removeFromTop (28));
+            button.setVisible (! isAsking || known);
+
+            if (! isAsking)
+                return;
+
+            for (auto& c : choices)
+            {
+                r.removeFromTop (3);
+                c.setBounds (r.removeFromTop (25));
+            }
+
+            button.setBounds (r.removeFromBottom (28));
+        }
+
+        std::function<void()> onChange;
+
+    private:
+        void timerCallback() override       { refresh(); }
+
+        Effect effect;
+        juce::TextButton button;
+        std::array<juce::TextButton, 3> choices;
+        juce::String name, shownState;
+        bool known = false, lit = false, isAsking = false;
+    };
+
+    //==============================================================================
     class PowerButton  : public juce::Button
     {
     public:
@@ -408,6 +566,13 @@ namespace
         void paintButton (juce::Graphics& g, bool highlighted, bool) override
         {
             const auto r = getLocalBounds().toFloat().withSizeKeepingCentre (18.0f, 18.0f);
+
+            if (getToggleState())
+            {
+                g.setGradientFill ({ theme::accent.withAlpha (0.3f), r.getCentre(), theme::accent.withAlpha (0.0f), r.getCentre().translated (13.0f, 0.0f), true });
+                g.fillEllipse (r.expanded (4.0f));
+            }
+
             g.setColour ((getToggleState() ? theme::accent : theme::dimText).withMultipliedBrightness (highlighted ? 1.2f : 1.0f));
             juce::Path p;
             p.addCentredArc (r.getCentreX(), r.getCentreY() + 0.5f, 6.0f, 6.0f, 0.0f, 0.75f, juce::MathConstants<float>::twoPi - 0.75f, true);
@@ -431,7 +596,7 @@ void CrossButton::paintButton (juce::Graphics& g, bool highlighted, bool)
     if (highlighted)
     {
         g.setColour (theme::line.brighter (0.15f));
-        g.fillRoundedRectangle (getLocalBounds().toFloat(), 5.0f);
+        g.fillRoundedRectangle (getLocalBounds().toFloat(), 3.0f);
     }
 
     const auto r = getLocalBounds().toFloat().withSizeKeepingCentre (9.0f, 9.0f);
@@ -449,7 +614,8 @@ public:
         : session (s), plugin (&p), effect (dynamic_cast<StudioEffect*> (&p)), remove (U ("Enlever cet effet (Ctrl+Z pour le remettre)"))
     {
         title.setText (plugin->getName(), juce::dontSendNotification);
-        title.setFont (juce::FontOptions (15.0f, juce::Font::bold));
+        title.setFont (theme::label (16.0f, true));
+        title.setMinimumHorizontalScale (0.8f);
         title.setTooltip (effect != nullptr ? effect->info.description : plugin->getName() + U (", plugin VST3 de ") + plugin->getVendor());
 
         power.onClick = [this] { beginUndoStep (*plugin); Session::setEffectOn (*plugin, ! Session::isEffectOn (*plugin)); };
@@ -467,7 +633,6 @@ public:
         {
             b->setWantsKeyboardFocus (false);
             b->setMouseClickGrabsKeyboardFocus (false);
-            b->setColour (juce::TextButton::buttonColourId, theme::line);
             addAndMakeVisible (b);
         }
 
@@ -490,7 +655,7 @@ public:
         if (effect == nullptr)
             return 230;
 
-        int width = 16 + (curve != nullptr ? 420 : 0) + (meter != nullptr ? 44 : 0) + (noteView != nullptr ? 118 : 0) + (note.isVisible() && note.getText().isNotEmpty() ? 150 : 0);
+        int width = 20 + (follow != nullptr ? 134 : 0) + (curve != nullptr ? 420 : 0) + (meter != nullptr ? 44 : 0) + (noteView != nullptr ? 118 : 0) + (note.isVisible() && note.getText().isNotEmpty() ? 150 : 0);
 
         for (auto p : params)
             width += p->getPreferredWidth();
@@ -516,8 +681,12 @@ public:
             params[1]->setActive (on && effect->getValue (0) < 0.5f);
 
         // Avec toutes les notes permises, la tonalité ne change rien.
-        if (effect != nullptr && effect->info.type == "studioAutotune")
-            params[0]->setActive (on && effect->getValue (1) > 0.5f);
+        if (follow != nullptr)
+        {
+            params[StudioEffect::keyParam]->setActive (on && effect->getKeyInUse (effect->edit.getTransport().getPosition().inSeconds()).has_value());
+            follow->setAlpha (on ? 1.0f : 0.4f);
+            follow->refresh();
+        }
 
         if (noteView != nullptr)
             noteView->setAlpha (on ? 1.0f : 0.4f);
@@ -531,13 +700,27 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        g.setColour (theme::raised);
-        g.fillRoundedRectangle (getLocalBounds().toFloat(), 8.0f);
+        // Un module de rack : sa façade, son bandeau et ses vis.
+        const auto r = getLocalBounds().toFloat();
+        const bool on = power.getToggleState();
+        g.setColour (juce::Colours::black);
+        g.fillRoundedRectangle (r, 4.0f);
+        const auto face = r.reduced (1.0f);
+        g.setGradientFill (juce::ColourGradient::vertical (theme::raised.withMultipliedBrightness (1.02f), face.getY(), theme::raised.darker (0.35f), face.getBottom()));
+        g.fillRoundedRectangle (face, 3.5f);
+
+        const auto strip = face.withHeight (30.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.22f));
+        g.fillRoundedRectangle (strip, 3.5f);
+        g.setColour (on ? theme::accent.withAlpha (0.8f) : juce::Colours::black.withAlpha (0.5f));
+        g.fillRect (strip.getX() + 1.0f, strip.getBottom() - 1.5f, strip.getWidth() - 2.0f, 1.5f);
+        g.setColour (juce::Colours::white.withAlpha (0.12f));
+        g.fillRect (face.getX() + 3.0f, face.getY(), face.getWidth() - 6.0f, 1.0f);
     }
 
     void resized() override
     {
-        auto r = getLocalBounds().reduced (8, 6);
+        auto r = getLocalBounds().reduced (10, 4);
         auto top = r.removeFromTop (24);
         power.setBounds (top.removeFromLeft (24));
         remove.setBounds (top.removeFromRight (24).reduced (0, 1));
@@ -546,7 +729,11 @@ public:
         top.removeFromRight (2);
         left.setBounds (top.removeFromRight (20).reduced (0, 1));
         title.setBounds (top);
-        r.removeFromTop (6);
+        r.removeFromTop (8);
+        r.removeFromBottom (3);
+
+        if (follow != nullptr)
+            follow->setBounds (r.removeFromLeft (134));
 
         if (curve != nullptr)
             curve->setBounds (r);
@@ -592,6 +779,9 @@ private:
         {
             noteView = std::make_unique<NoteView> (effect);
             addAndMakeVisible (*noteView);
+            follow = std::make_unique<FollowView> (effect);
+            follow->onChange = [this] { refresh(); };
+            addAndMakeVisible (*follow);
         }
 
         if (type == "studioDenoise")
@@ -604,7 +794,6 @@ private:
         const bool loaded = external != nullptr && external->getAudioPluginInstance() != nullptr;
 
         open.setButtonText (U ("Ouvrir les réglages"));
-        open.setColour (juce::TextButton::buttonColourId, theme::line);
         open.setWantsKeyboardFocus (false);
         open.setMouseClickGrabsKeyboardFocus (false);
         open.setEnabled (loaded);
@@ -619,7 +808,7 @@ private:
     void showNote (const juce::String& text)
     {
         note.setText (text, juce::dontSendNotification);
-        note.setFont (juce::FontOptions (12.5f));
+        note.setFont (juce::FontOptions (14.0f));
         note.setColour (juce::Label::textColourId, theme::dimText);
         note.setJustificationType (juce::Justification::centredLeft);
         note.setMinimumHorizontalScale (1.0f);
@@ -637,6 +826,7 @@ private:
     std::unique_ptr<EqCurve> curve;
     std::unique_ptr<ReductionMeter> meter;
     std::unique_ptr<NoteView> noteView;
+    std::unique_ptr<FollowView> follow;
 };
 
 //==============================================================================
@@ -700,21 +890,24 @@ void EffectsPanel::rebuild()
 
 void EffectsPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (theme::panel);
-    g.setColour (theme::line);
+    g.setGradientFill (juce::ColourGradient::vertical (theme::panel.brighter (0.05f), 0.0f, theme::background.brighter (0.03f), (float) getHeight()));
+    g.fillAll();
+    g.setColour (juce::Colours::black);
     g.fillRect (0, 0, getWidth(), 1);
+    g.setColour (juce::Colours::white.withAlpha (0.07f));
+    g.fillRect (0, 1, getWidth(), 1);
 
     auto top = getLocalBounds().removeFromTop (44).reduced (16, 0);
 
     if (track != nullptr)
     {
         g.setColour (track->getColour());
-        g.fillRoundedRectangle (top.removeFromLeft (14).withSizeKeepingCentre (14, 14).toFloat(), 4.0f);
+        g.fillRoundedRectangle (top.removeFromLeft (14).withSizeKeepingCentre (14, 14).toFloat(), 2.5f);
         top.removeFromLeft (9);
     }
 
     g.setColour (theme::text);
-    g.setFont (juce::FontOptions (15.5f, juce::Font::bold));
+    g.setFont (theme::label (17.0f, true));
     g.drawText (track != nullptr ? U ("Effets de « ") + track->getName() + U (" »") : U ("Choisis une piste pour voir ses effets"),
                 top.withTrimmedRight (330), juce::Justification::centredLeft);
 
@@ -994,12 +1187,25 @@ void EffectsPanel::applyPreset (const Preset& preset)
     const auto missing = session.applyPreset (*track, preset.effects);
     viewport.setViewPosition (0, 0);
 
-    const auto chain = Session::getEffects (*track);
-    const bool needsKey = std::any_of (chain.begin(), chain.end(), [] (auto e) { return e->info.type == "studioAutotune" && e->getValue (1) < 0.5f; });
+    // Ce que l'autotune du preset va faire de la tonalité, pour ne pas chanter faux sans le savoir.
+    juce::String about = U (" » appliqué (Ctrl+Z pour revenir)");
+
+    for (auto e : Session::getEffects (*track))
+        if (e->canFollowKey())
+        {
+            const auto project = ProjectKey::getKeyAt (*session.edit, session.edit->getTransport().getPosition().inSeconds());
+            const auto used = e->getKeyInUse (session.edit->getTransport().getPosition().inSeconds());
+
+            if (e->isFollowingKey() && project.has_value())
+                about = U (" » appliqué. L'autotune suit ton projet : ") + project->getName() + ".";
+            else if (! used.has_value())
+                about = e->isFollowingKey() ? U (" » appliqué. Choisis la tonalité du morceau, en haut.") : U (" » appliqué. Choisis la gamme de ton beat dans Autotune.");
+            else if (project.has_value() && *used != *project && *used != project->getRelative())
+                about = U (" » appliqué. Son autotune est en ") + used->getName() + U (", ton projet en ") + project->getName() + U (" : allume « Suivre le projet ».");
+        }
 
     if (missing.isEmpty())
-        say (U ("Preset « ") + preset.name + (needsKey ? U (" » appliqué. Choisis la gamme de ton beat dans Autotune.")
-                                                       : U (" » appliqué (Ctrl+Z pour revenir)")));
+        say (U ("Preset « ") + preset.name + about);
     else
         say (U ("Il manque sur ce PC : ") + missing.joinIntoString (", "), true);
 }
@@ -1061,7 +1267,7 @@ void EffectsPanel::paintOverChildren (juce::Graphics& g)
     if (dropping)
     {
         g.setColour (theme::accent);
-        g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (3.0f), 8.0f, 2.0f);
+        g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (3.0f), 4.0f, 2.0f);
     }
 }
 

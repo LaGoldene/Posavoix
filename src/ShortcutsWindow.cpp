@@ -4,7 +4,7 @@
 
 std::vector<Shortcut> getMouseShortcuts()
 {
-    const auto move = U ("Se déplacer"), clips = U ("Clips"), tracks = U ("Pistes et effets"), files = U ("Fichiers de Windows");
+    const auto move = U ("Se déplacer"), clips = U ("Clips"), tracks = U ("Pistes et effets"), sounds = U ("Panneau « Sons »"), files = U ("Fichiers de Windows");
 
     return { { move,   U ("Molette"),                          U ("Monter ou descendre dans les pistes") },
              { move,   U ("Maj + molette"),                    U ("Avancer ou reculer dans le morceau") },
@@ -19,21 +19,53 @@ std::vector<Shortcut> getMouseShortcuts()
              { tracks, U ("Clic droit près du nom"),           U ("Renommer, changer la couleur, supprimer") },
              { tracks, U ("Double-clic sur un réglage"),       U ("Le remettre comme au départ") },
              { tracks, U ("Molette sur l'égaliseur"),          U ("Sur les points 3 et 4 : élargir ou resserrer la zone") },
+             { sounds, U ("Clic sur un son"),                  U ("L'écouter") },
+             { sounds, U ("Double-clic sur un son"),           U ("Le poser au curseur") },
+             { sounds, U ("Tirer un son"),                     U ("Le poser où tu veux sur les pistes") },
              { files,  U ("Déposer un son"),                   U ("Sur les pistes : l'importer") },
              { files,  U ("Déposer un preset"),                U ("Sur le panneau d'effets : l'importer") } };
 }
 
 //==============================================================================
 ShortcutsView::ShortcutsView (const std::vector<Shortcut>& keyboard, const std::vector<Shortcut>& mouse)
-    : keyboardRows (makeRows (keyboard)), mouseRows (makeRows (mouse))
+    : keyboardRows (makeRows (keyboard, true)), mouseRows (makeRows (mouse, false))
 {
     fitTo (twoColumnsFrom);
 }
 
-std::unique_ptr<juce::Label> ShortcutsView::makeLabel (const juce::String& text, float size, bool bold, juce::Colour colour)
+void ShortcutsView::Keycaps::paint (juce::Graphics& g)
 {
-    auto label = std::make_unique<juce::Label> (juce::String(), text);
-    label->setFont (juce::FontOptions (size, bold ? juce::Font::bold : juce::Font::plain));
+    g.setFont (getFont());
+    auto rest = getText();
+    auto r = getLocalBounds();
+
+    while (rest.isNotEmpty())
+    {
+        // « + » et « ou » séparent les touches, et restent de simples mots.
+        const auto plus = rest.indexOf (" + "), other = rest.indexOf (U (" ou "));
+        const bool isOr = other >= 0 && (plus < 0 || other < plus);
+        const auto end = isOr ? other : plus;
+        const auto key = end < 0 ? rest : rest.substring (0, end);
+        const auto width = juce::jmax (24, juce::GlyphArrangement::getStringWidthInt (getFont(), key) + 14);
+        const auto cap = r.removeFromLeft (width).withSizeKeepingCentre (width, 23);
+        theme::drawKey (g, cap.toFloat(), theme::raised, false, false, false);
+        g.setColour (theme::text);
+        g.drawText (key, cap.translated (0, -1), juce::Justification::centred);
+
+        if (end < 0)
+            break;
+
+        const juce::String between (isOr ? "ou" : "+");
+        g.setColour (theme::dimText);
+        g.drawText (between, r.removeFromLeft (isOr ? 28 : 16), juce::Justification::centred);
+        rest = rest.substring (end + between.length() + 2);
+    }
+}
+
+std::unique_ptr<juce::Label> ShortcutsView::makeLabel (std::unique_ptr<juce::Label> label, const juce::String& text, juce::Font font, juce::Colour colour)
+{
+    label->setText (text, juce::dontSendNotification);
+    label->setFont (font);
     label->setColour (juce::Label::textColourId, colour);
     label->setBorderSize ({ 3, 0, 3, 0 });
     label->setMinimumHorizontalScale (1.0f);
@@ -43,7 +75,7 @@ std::unique_ptr<juce::Label> ShortcutsView::makeLabel (const juce::String& text,
     return label;
 }
 
-std::vector<ShortcutsView::Row> ShortcutsView::makeRows (const std::vector<Shortcut>& shortcuts)
+std::vector<ShortcutsView::Row> ShortcutsView::makeRows (const std::vector<Shortcut>& shortcuts, bool areKeys)
 {
     std::vector<Row> rows;
     juce::String group;
@@ -51,9 +83,10 @@ std::vector<ShortcutsView::Row> ShortcutsView::makeRows (const std::vector<Short
     for (auto& s : shortcuts)
     {
         if (s.group != group)
-            rows.push_back ({ nullptr, makeLabel (group = s.group, 16.0f, true, theme::accent) });
+            rows.push_back ({ nullptr, makeLabel (std::make_unique<juce::Label>(), group = s.group, theme::label (17.0f, true), theme::accent) });
 
-        rows.push_back ({ makeLabel (s.keys, 14.5f, true, theme::text), makeLabel (s.action, 14.5f, false, theme::dimText) });
+        rows.push_back ({ makeLabel (areKeys ? std::unique_ptr<juce::Label> (new Keycaps()) : std::make_unique<juce::Label>(), s.keys, theme::label (15.0f, true), theme::text),
+                          makeLabel (std::make_unique<juce::Label>(), s.action, juce::Font (juce::FontOptions (15.5f)), theme::text.darker (0.2f)) });
     }
 
     return rows;
@@ -61,7 +94,7 @@ std::vector<ShortcutsView::Row> ShortcutsView::makeRows (const std::vector<Short
 
 int ShortcutsView::layOut (std::vector<Row>& rows, juce::Rectangle<int> area)
 {
-    const int keysWidth = 190, top = area.getY();
+    const int keysWidth = 204, top = area.getY();
     int y = top;
 
     auto heightOf = [] (const juce::Label& label, int width)
@@ -84,7 +117,7 @@ int ShortcutsView::layOut (std::vector<Row>& rows, juce::Rectangle<int> area)
         }
 
         const int actionWidth = area.getWidth() - keysWidth;
-        const int height = juce::jmax (heightOf (*row.keys, keysWidth - 12), heightOf (*row.action, actionWidth));
+        const int height = juce::jmax (27, heightOf (*row.keys, keysWidth - 12), heightOf (*row.action, actionWidth));
         row.keys->setBounds (area.getX(), y, keysWidth - 12, height);
         row.action->setBounds (area.getX() + keysWidth, y, actionWidth, height);
         y += height;
@@ -114,6 +147,14 @@ void ShortcutsView::fitTo (int width)
 void ShortcutsView::paint (juce::Graphics& g)
 {
     g.fillAll (theme::panel);
+
+    // Un trait sous chaque titre, pour séparer les groupes d'un coup d'œil.
+    g.setColour (theme::line);
+
+    for (auto rows : { &keyboardRows, &mouseRows })
+        for (auto& row : *rows)
+            if (row.keys == nullptr)
+                g.fillRect (row.action->getBounds().removeFromBottom (1).translated (0, -2));
 }
 
 //==============================================================================

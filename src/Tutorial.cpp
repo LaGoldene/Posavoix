@@ -102,17 +102,18 @@ void TutorialPanel::Marker::paint (juce::Graphics& g)
     const auto pulse = 0.5f + 0.5f * std::sin ((float) (juce::Time::getMillisecondCounter() % 1400) / 1400.0f * juce::MathConstants<float>::twoPi);
     const auto r = getLocalBounds().toFloat();
     g.setColour (theme::accent.withAlpha (0.15f + 0.2f * pulse));
-    g.drawRoundedRectangle (r.reduced (2.0f), 9.0f, 4.0f);
+    g.drawRoundedRectangle (r.reduced (2.0f), 7.0f, 4.0f);
     g.setColour (theme::accent.withAlpha (0.65f + 0.35f * pulse));
-    g.drawRoundedRectangle (r.reduced (3.0f), 8.0f, 2.0f);
+    g.drawRoundedRectangle (r.reduced (3.0f), 6.0f, 2.0f);
 }
 
 void TutorialPanel::ActionRow::paint (juce::Graphics& g)
 {
     if (current)
     {
-        g.setColour (theme::raised);
-        g.fillRoundedRectangle (getLocalBounds().toFloat(), 7.0f);
+        theme::drawKey (g, getLocalBounds().toFloat(), theme::raised.darker (0.12f), false, false, false);
+        g.setColour (theme::accent);
+        g.fillRect (1, 6, 3, getHeight() - 13);
     }
 
     if (plain)
@@ -139,7 +140,7 @@ void TutorialPanel::ActionRow::paint (juce::Graphics& g)
 
     g.drawEllipse (circle.reduced (0.9f), 1.8f);
     g.setColour (current ? theme::accent : theme::dimText);
-    g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+    g.setFont (theme::label (14.0f, true));
     g.drawText (juce::String (number), circle, juce::Justification::centred);
 }
 
@@ -513,7 +514,7 @@ TutorialPanel::Content TutorialPanel::makeContent() const
             c.plainList = true;
             c.actions = { { U ("Garde ton travail : « Projet », puis « Enregistrer le projet ».") },
                           { U ("Une deuxième voix ? Clique sur « Ajouter une piste ».") },
-                          { U ("Double-clique sur le nom d'une piste pour la renommer.") } };
+                          { U ("Des bruitages ? Clique sur « Sons », en haut.") } };
             c.note = U ("Pour refaire le tutoriel ou voir les raccourcis : « Aide », en haut à droite.");
             c.next = U ("Fermer");
             break;
@@ -588,7 +589,7 @@ TutorialPanel::Content TutorialPanel::makeStepContent() const
             const auto music = std::find_if (tracks.begin(), tracks.end(), [&] (auto t) { return t->itemID != takeTrack && ! t->getClips().isEmpty(); });
             const bool done = music != tracks.end();
             c.intro = U ("Pour chanter par-dessus. Ce n'est pas obligatoire.");
-            add (U ("Clique sur « Importer », en haut à gauche, et choisis une musique de ton PC (MP3, WAV…)."), done, &studio.importButton);
+            add (U ("Clique sur « Importer », en haut à gauche, et choisis une musique de ton PC (MP3, WAV, M4A…)."), done, &studio.importButton);
             c.note = done ? U ("Ta musique est sur la piste ") + quoteName (*music) + "."
                           : U ("Pas de musique ? Clique sur « Passer l'étape », ta voix suffit.");
             break;
@@ -618,7 +619,7 @@ TutorialPanel::Content TutorialPanel::makeStepContent() const
             add (U ("Chante ou parle, puis reclique dessus pour arrêter."), taken, &studio.record);
 
             if (wrongTrack && voice != nullptr)
-                warn (U ("Attention, il y a déjà un son sur ") + quoteName (armed) + U (". Prends le rond rouge de ") + voiceName + U (", sinon il sera remplacé."));
+                warn (U ("Attention, il y a déjà un son sur ") + quoteName (armed) + U (". Prends le rond rouge de ") + voiceName + U (" : c'est là que ta voix doit aller."));
             else if (recording)
                 c.note = U ("Ça enregistre ! Quelques secondes suffisent.");
             else if (taken && quietTake)
@@ -669,9 +670,9 @@ TutorialPanel::Content TutorialPanel::makeStepContent() const
 
         case exportStep:
             c.intro = U ("Dernière étape : en faire un fichier à écouter partout.");
-            add (U ("Clique sur « Exporter », en haut à droite, puis sur « Enregistrer » dans la fenêtre qui s'ouvre."), song != juce::File(), &studio.exportButton);
+            add (U ("Clique sur « Exporter », en haut à droite, choisis MP3, puis clique sur « Enregistrer » dans la fenêtre qui s'ouvre."), song != juce::File(), &studio.exportButton);
             c.note = song != juce::File() ? U ("C'est fait : ") + quote (song.getFileName()) + U (" est dans le dossier ") + quote (getFolderName (song.getParentDirectory())) + "."
-                                          : U ("Posavoix crée un fichier WAV, puis ouvre son dossier.");
+                                          : U ("Posavoix crée le fichier, puis ouvre son dossier. Le WAV est plus lourd, mais il a la meilleure qualité.");
             break;
 
         default:
@@ -703,8 +704,8 @@ void TutorialPanel::show (const Content& c)
     shown = c;
 
     title.setText (c.title, 20.0f, true, theme::text);
-    intro.setText (c.intro, 15.0f, false, theme::dimText.brighter (0.25f));
-    note.setText (c.note, 14.0f, false, c.warning ? theme::solo : theme::dimText.brighter (0.1f));
+    intro.setText (c.intro, 15.5f, false, theme::dimText.brighter (0.25f));
+    note.setText (c.note, 14.5f, false, c.warning ? theme::solo : theme::dimText.brighter (0.1f));
 
     while (rows.size() > (int) c.actions.size())
         rows.removeLast();
@@ -723,7 +724,7 @@ void TutorialPanel::show (const Content& c)
         row.done = action.done;
         row.current = ! action.done && ! currentFound;
         currentFound = currentFound || row.current;
-        row.text.setText (action.text, 15.0f, false, action.done ? theme::dimText : theme::text.darker (0.12f));
+        row.text.setText (action.text, 15.5f, false, action.done ? theme::dimText : theme::text.darker (0.12f));
         row.setTitle (action.done ? U ("Fait") : juce::String());
         row.repaint();
     }
@@ -789,21 +790,19 @@ void TutorialPanel::resized()
 
 void TutorialPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (theme::panel);
-    g.setColour (theme::line);
+    theme::drawPanel (g, getLocalBounds());
+    g.setColour (juce::Colours::black);
     g.fillRect (0, 0, 1, getHeight());
 
     auto r = getLocalBounds().withTrimmedLeft (1).reduced (16, 0);
     auto top = r.removeFromTop (44);
-    g.setColour (theme::text);
-    g.setFont (juce::FontOptions (15.5f, juce::Font::bold));
-    g.drawText ("Tutoriel", top, juce::Justification::centredLeft);
+    theme::drawEngraved (g, "Tutoriel", top, juce::Justification::centredLeft, 14.0f);
 
     if (shown.heading.isEmpty())
         return;
 
     g.setColour (theme::dimText);
-    g.setFont (juce::FontOptions (13.0f));
+    g.setFont (theme::label (14.0f));
     g.drawText (shown.heading, top.withTrimmedRight (34), juce::Justification::centredRight);
 
     auto bar = r.removeFromTop (18).removeFromTop (4).toFloat();
@@ -811,8 +810,8 @@ void TutorialPanel::paint (juce::Graphics& g)
 
     for (int i = 0; i < numSteps; ++i)
     {
-        g.setColour (i <= step ? theme::accent : theme::line);
-        g.fillRoundedRectangle (bar.removeFromLeft (width), 2.0f);
+        g.setColour (i <= step ? theme::accent : theme::accent.withMultipliedBrightness (0.22f));
+        g.fillRect (bar.removeFromLeft (width));
         bar.removeFromLeft (4.0f);
     }
 }

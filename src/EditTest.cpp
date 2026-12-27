@@ -27,7 +27,7 @@ int runEditTest (const juce::File& folder)
         auto near = [] (double a, double b, double tolerance = 1.0e-4) { return std::abs (a - b) < tolerance; };
         auto text = [] (double v, int digits = 3) { return juce::String (v, digits); };
         auto exported = [&] (const juce::String& name) { const auto f = folder.getChildFile (name + ".wav"); exportAndWait (session, f); return load (f); };
-        auto undo = [&] { session.edit->undo(); pump (60); };
+        auto undo = [&] { session.undo(); pump (60); };
         auto describe = [&] (te::AudioTrack& t)
         {
             juce::StringArray s;
@@ -274,6 +274,29 @@ int runEditTest (const juce::File& folder)
         const auto applied = chain();
         undo();
         report.check (applied == "studioReverb" && chain() == "studioDenoise", "un seul Ctrl+Z retire le preset et rend les anciens effets", applied + " -> " + chain());
+
+        session.addEffect (*voice, "studioReverb");
+        const auto first = chain();
+        session.moveEffect (*Session::getEffects (*voice)[1], -1);
+        const auto swapped = chain();
+        undo();
+        report.check (swapped == "studioReverb studioDenoise" && chain() == first, "un seul Ctrl+Z remet deux effets dans l'ordre", swapped + " -> " + chain());
+
+        // Le moteur range le fichier du projet un instant après l'arrivée d'un clip, parfois une fois que la personne a déjà fait autre chose.
+        {
+            const auto stays = session.insertClip (*voice, source, "reste", at (20.0));
+            juce::ReferenceCountedArray<te::Clip> doomed;
+            doomed.add (session.insertClip (*voice, source, "notes", at (0.0)).get());
+            pump (500);
+            session.deleteClips (doomed);
+            um.beginNewTransaction();
+            const auto place = voice->state.indexOf (stays->state);
+            voice->state.moveChild (place, place == 0 ? 1 : 0, &um);
+        }
+
+        const auto stepsAfter = um.getUndoDescriptions().size();
+        undo();
+        report.check (voice->getClips().size() == 2, "un seul Ctrl+Z rend le clip, meme si le moteur a range le fichier entre-temps", juce::String (stepsAfter) + " -> " + juce::String (um.getUndoDescriptions().size()) + " etapes");
 
         session.close();
         studio.engine.getDeviceManager().closeDevices();

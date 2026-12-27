@@ -8,6 +8,15 @@ int runEditTest (const juce::File& folder);
 int runPluginTest (const juce::File& folder);
 int runOnlineTest (const juce::File& folder);
 int runTutorialTest (const juce::File& folder);
+int runKeyTest (const juce::File& folder);
+int runSoundTest (const juce::File& folder);
+int runRescueTest (const juce::File& folder);
+int runExportTest (const juce::File& folder);
+int runLoopTest (const juce::File& folder);
+int runCardTest (const juce::File& folder);
+int runMissingTest (const juce::File& folder);
+int runImportTest (const juce::File& folder);
+int runTempoTest (const juce::File& folder);
 int runAudioCheck (const juce::File& folder);
 
 //==============================================================================
@@ -59,6 +68,7 @@ countries: fr
             setResizeLimits (1040, 600, 10000, 10000);
             centreWithSize (getWidth(), getHeight());
             setVisible (true);
+            theme::darkenTitleBar (*this);
             main->openInitialProject (projectToOpen);
             main->grabKeyboardFocus();
         }
@@ -66,6 +76,13 @@ countries: fr
         void closeButtonPressed() override
         {
             main->confirmThen ([] { juce::JUCEApplication::getInstance()->quit(); });
+        }
+
+        /** Un double-clic sur un projet alors que le studio est déjà ouvert. */
+        void openAnother (const juce::File& project)
+        {
+            if (project != main->getSession().getProjectFile() && juce::Component::getCurrentlyModalComponent() == nullptr)
+                main->confirmThen ([m = main, project] { m->openProjectFile (project); });
         }
 
     private:
@@ -91,7 +108,8 @@ countries: fr
             for (const auto& [option, test] : { std::pair ("--selftest", &runSelfTest), std::pair ("--selftest-ui", &runInterfaceTest),
                                                 std::pair ("--selftest-effets", &runEffectTest), std::pair ("--selftest-montage", &runEditTest),
                                                 std::pair ("--selftest-plugins", &runPluginTest), std::pair ("--selftest-ligne", &runOnlineTest),
-                                                std::pair ("--selftest-tutoriel", &runTutorialTest),
+                                                std::pair ("--selftest-tutoriel", &runTutorialTest), std::pair ("--selftest-tonalite", &runKeyTest),
+                                                std::pair ("--selftest-sons", &runSoundTest), std::pair ("--selftest-secours", &runRescueTest), std::pair ("--selftest-export", &runExportTest), std::pair ("--selftest-boucle", &runLoopTest), std::pair ("--selftest-carte", &runCardTest), std::pair ("--selftest-perdus", &runMissingTest), std::pair ("--selftest-import", &runImportTest), std::pair ("--selftest-rythme", &runTempoTest),
                                                 std::pair ("--diagnostic-audio", &runAudioCheck) })
             {
                 if (const auto i = args.indexOf (option); i >= 0)
@@ -108,8 +126,17 @@ countries: fr
                 }
             }
 
+            // Un test que cette version ne connaît pas : surtout ne pas ouvrir à sa place le vrai projet du musicien.
+            if (args.joinIntoString (" ").contains ("--selftest"))
+            {
+                setApplicationReturnValue (2);
+                return quit();
+            }
+
             installFrenchTranslations();
-            Session::keepOldSettings (juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory));
+            const auto settingsFolder = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
+            Session::keepOldSettings (settingsFolder);
+            rescue::protectSettings (settingsFolder.getChildFile (getApplicationName()).getChildFile ("Settings.xml"));
             engine = std::make_unique<te::Engine> (getApplicationName(), std::make_unique<StudioUI>(),
                                                    std::make_unique<StudioBehaviour>());
             openSoundCard (*engine);
@@ -138,10 +165,17 @@ countries: fr
                 quit();
         }
 
-        void anotherInstanceStarted (const juce::String&) override
+        void anotherInstanceStarted (const juce::String& commandLine) override
         {
-            if (window != nullptr)
-                window->toFront (true);
+            if (window == nullptr)
+                return;
+
+            window->toFront (true);
+
+            for (auto& a : juce::StringArray::fromTokens (commandLine, true))
+                if (const auto path = a.unquoted(); path.endsWithIgnoreCase (Session::fileExtension) && juce::File::isAbsolutePath (path))
+                    if (const juce::File project (path); project.existsAsFile())
+                        return window->openAnother (project);
         }
 
     private:

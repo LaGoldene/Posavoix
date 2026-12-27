@@ -1,0 +1,11 @@
+Les 71 sons livrés avec Posavoix (dossier assets/sons)
+======================================================
+
+Ils sont entièrement fabriqués par calcul, par le programme outils/sons.py. Aucun enregistrement, aucun échantillon et aucun son
+d'une autre personne n'a servi.
+
+Ils sont placés dans le domaine public avec CC0 1.0 : https://creativecommons.org/publicdomain/zero/1.0/deed.fr
+Tu peux les utiliser dans tes morceaux, même vendus, sans payer, sans demander et sans citer Posavoix.
+Tu peux aussi les copier, les modifier et les redistribuer.
+
+Le programme qui les fabrique, lui, suit la licence de Posavoix (AGPL v3 ou ultérieure).

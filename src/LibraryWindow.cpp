@@ -28,7 +28,7 @@ namespace
 
     void prepareEditor (juce::TextEditor& e, const juce::String& hint, int maxLength)
     {
-        e.setFont (juce::FontOptions (15.0f));
+        e.setFont (juce::FontOptions (16.0f));
         e.setIndents (9, 7);
         e.setTextToShowWhenEmpty (hint, theme::dimText);
         e.setInputRestrictions (maxLength);
@@ -82,7 +82,6 @@ LibraryView::LibraryView (OnlineLibrary& l, Session& s) : library (l), session (
 
     list.setModel (this);
     list.setRowHeight (rowHeight);
-    list.setColour (juce::ListBox::backgroundColourId, theme::background);
     list.setTitle (U ("Presets"));
     message.setMinimumHorizontalScale (0.8f);
 
@@ -131,13 +130,12 @@ void LibraryView::resized()
 
 void LibraryView::paint (juce::Graphics& g)
 {
-    g.fillAll (theme::panel);
+    theme::drawPanel (g, getLocalBounds());
 
     if (presets.empty())
     {
         list.setVisible (false);
-        g.setColour (theme::background);
-        g.fillRoundedRectangle (list.getBounds().toFloat(), 8.0f);
+        theme::drawWell (g, list.getBounds().toFloat());
         g.setColour (theme::dimText);
         g.setFont (juce::FontOptions (16.0f));
 
@@ -156,20 +154,24 @@ void LibraryView::paintListBoxItem (int row, juce::Graphics& g, int width, int h
         return;
 
     const auto& p = presets[(size_t) row];
-    auto r = juce::Rectangle<int> (width, height).withTrimmedBottom (6).withTrimmedRight (4);
+    auto r = juce::Rectangle<int> (width, height).withTrimmedTop (4).withTrimmedBottom (2).reduced (4, 0);
 
-    g.setColour (selected ? theme::raised : theme::lane);
-    g.fillRoundedRectangle (r.toFloat(), 8.0f);
+    // Chaque preset est une façade de rack.
+    const auto face = r.toFloat();
+    const auto base = selected ? theme::raised.brighter (0.08f) : theme::panel;
+    g.setGradientFill (juce::ColourGradient::vertical (base.brighter (0.06f), face.getY(), base.darker (0.18f), face.getBottom()));
+    g.fillRoundedRectangle (face, 3.5f);
+    g.setColour (juce::Colours::white.withAlpha (0.08f));
+    g.fillRect (face.getX() + 3.0f, face.getY(), face.getWidth() - 6.0f, 1.0f);
+    g.setColour (selected ? theme::accent : theme::line);
+    g.fillRect (r.withWidth (3).reduced (0, 6));
 
     if (selected)
-    {
-        g.setColour (theme::accent);
-        g.drawRoundedRectangle (r.toFloat().reduced (0.75f), 8.0f, 1.5f);
-    }
+        g.drawRoundedRectangle (face.reduced (0.75f), 3.5f, 1.5f);
 
     r.reduce (14, 8);
     auto first = r.removeFromTop (22);
-    g.setFont (juce::FontOptions (13.0f));
+    g.setFont (juce::FontOptions (14.5f));
     g.setColour (p.hidden ? theme::solo : theme::dimText);
     g.drawText (p.hidden ? U ("Masqué : en attente de vérification")
                          : juce::String (p.downloads) + (p.downloads > 1 ? U (" téléchargements") : U (" téléchargement")),
@@ -178,8 +180,8 @@ void LibraryView::paintListBoxItem (int row, juce::Graphics& g, int width, int h
     juce::AttributedString title;
     title.setWordWrap (juce::AttributedString::none);
     title.setJustification (juce::Justification::centredLeft);
-    title.append (p.name, juce::FontOptions (16.0f, juce::Font::bold), theme::text);
-    title.append (U ("   par ") + p.author + U ("  ·  ") + getCategoryName (p.category), juce::FontOptions (13.0f), theme::dimText);
+    title.append (p.name, theme::label (18.0f, true), theme::text);
+    title.append (U ("   par ") + p.author + U ("  ·  ") + getCategoryName (p.category), juce::FontOptions (14.5f), theme::dimText);
     {
         const juce::Graphics::ScopedSaveState state (g);
         g.reduceClipRegion (first);
@@ -187,7 +189,7 @@ void LibraryView::paintListBoxItem (int row, juce::Graphics& g, int width, int h
     }
 
     g.setColour (theme::text.withAlpha (0.85f));
-    g.setFont (juce::FontOptions (14.0f));
+    g.setFont (juce::FontOptions (15.5f));
     g.drawText (p.description, r.removeFromTop (20), juce::Justification::centredLeft);
 
     juce::StringArray missing;
@@ -196,7 +198,7 @@ void LibraryView::paintListBoxItem (int row, juce::Graphics& g, int width, int h
         if (! installed.contains (plugin, true))
             missing.addIfNotAlreadyThere (plugin);
 
-    g.setFont (juce::FontOptions (13.0f));
+    g.setFont (juce::FontOptions (14.5f));
     g.setColour (missing.isEmpty() ? theme::accent.withAlpha (0.8f) : theme::solo);
     g.drawText (missing.isEmpty() ? p.effects.joinIntoString (U ("  ›  "))
                                   : U ("Plugin absent de ce PC : ") + missing.joinIntoString (", "), r.removeFromTop (20), juce::Justification::centredLeft);
@@ -492,11 +494,11 @@ PublishView::PublishView (OnlineLibrary& l, const Preset& preset) : library (l),
                                     : U ("Tout le monde pourra voir et utiliser ce preset. Les réglages de ") + plugins.joinIntoString (", ")
                                         + U (" partent tels quels : certains plugins y écrivent le nom de tes fichiers."), juce::dontSendNotification);
     note.setColour (juce::Label::textColourId, plugins.isEmpty() ? theme::dimText : theme::solo);
-    note.setFont (juce::FontOptions (14.0f));
+    note.setFont (juce::FontOptions (15.5f));
     note.setJustificationType (juce::Justification::topLeft);
     note.setMinimumHorizontalScale (1.0f);
     error.setColour (juce::Label::textColourId, theme::record);
-    error.setFont (juce::FontOptions (14.0f));
+    error.setFont (juce::FontOptions (15.5f));
 
     publishButton.setButtonText (U ("Partager"));
     publishButton.setColour (juce::TextButton::buttonColourId, theme::accent);
@@ -517,9 +519,9 @@ PublishView::PublishView (OnlineLibrary& l, const Preset& preset) : library (l),
 
 void PublishView::paint (juce::Graphics& g)
 {
-    g.fillAll (theme::panel);
+    theme::drawPanel (g, getLocalBounds());
     g.setColour (theme::text);
-    g.setFont (juce::FontOptions (14.0f));
+    g.setFont (juce::FontOptions (15.5f));
 
     for (auto [component, text] : { std::pair<juce::Component*, const char*> (&name, "Nom"), { &author, "Pseudo" }, { &description, "Description" }, { &category, "Catégorie" } })
         g.drawText (U (text), component->getBounds().withX (18).withWidth (100), juce::Justification::centredLeft);

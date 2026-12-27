@@ -9,8 +9,18 @@ struct StudioUI  : public te::UIBehaviour
 {
     std::unique_ptr<juce::Component> createPluginWindow (te::PluginWindowState&) override;
 
+    // Les messages du moteur sont en anglais et parfois dans une bulle qui disparaît : le studio les montre à sa façon.
+    void showWarningAlert (const juce::String& title, const juce::String& text) override    { warn (title + " - " + text); }
+    void showWarningMessage (const juce::String& text) override                             { warn (text); }
+    void showInfoMessage (const juce::String& text) override                                { warn (text); }
+
+    std::function<void (juce::String)> onWarning;
+
     /** Les fenêtres de plugins restent au-dessus de celle-ci et lui passent la barre d'espace. */
     juce::Component::SafePointer<juce::Component> mainWindow;
+
+private:
+    void warn (const juce::String& text);
 };
 
 /** Garde une fenêtre au-dessus du studio, mais pas au-dessus des autres logiciels. */

@@ -1,7 +1,7 @@
 // Posavoix - Copyright (C) 2026 - licence AGPL v3 ou ultérieure, voir LICENSE.
 #pragma once
 
-#include "Common.h"
+#include "ProjectKey.h"
 
 //==============================================================================
 /** Un réglage d'effet. L'identifiant est écrit dans les projets : ne jamais le changer. */
@@ -61,6 +61,19 @@ public:
     bool isOn() const                               { return on.get(); }
     void setOn (bool);
 
+    //==============================================================================
+    /** L'autotune sait suivre la tonalité du projet, même quand elle change en cours de morceau.
+        Un ancien projet garde ses propres réglages : il ne suit rien tant qu'on ne le demande pas. */
+    bool canFollowKey() const                       { return info.type == "studioAutotune"; }
+    bool isFollowingKey() const                     { return canFollowKey() && follow.get(); }
+    void setFollowingKey (bool);
+    /** La tonalité utilisée en ce moment à cet instant du projet : celle du projet, sinon celle réglée sur l'effet. Vide pour « Toutes ». */
+    std::optional<MusicalKey> getKeyInUse (double time) const;
+    /** À appeler quand la tonalité du projet ou la place des clips a changé. */
+    void updateProjectKeys();
+    static const juce::Identifier followProp;       // écrit dans les projets : ne jamais le changer
+    enum AutotuneParams { keyParam, scaleParam };
+
     /** Réduction de volume en cours, en dB (compresseur seulement). */
     std::atomic<float> reductionDb { 0.0f };
 
@@ -92,11 +105,24 @@ protected:
     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
 
     double rate = 44100.0;
+    double chunkTime = 0.0;         // instant du projet au début du morceau traité
+    /** La tonalité à suivre au moment de chunkTime, ou nullptr. À appeler depuis render(). */
+    const MusicalKey* getKeyToFollow();
 
 private:
     std::vector<std::unique_ptr<juce::CachedValue<float>>> stored;
     std::vector<te::AutomatableParameter::Ptr> parameters;
-    juce::CachedValue<bool> on;
+    juce::CachedValue<bool> on, follow;
+
+    struct Keys
+    {
+        std::array<ProjectKey::Step, ProjectKey::maxSteps> steps;
+        size_t num = 0;
+    };
+
+    juce::SpinLock keysLock;        // tenu un instant, le temps de recopier la liste
+    Keys nextKeys, keys;            // la seconde n'est lue que par le son
+    std::atomic<bool> keysChanged { false };
 
     std::vector<float> current;
     std::atomic<bool> onForAudio { true }, resetRequested { false };

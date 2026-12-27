@@ -145,6 +145,7 @@ StudioEffect::StudioEffect (te::PluginCreationInfo creation, const EffectInfo& i
 {
     auto um = getUndoManager();
     on.referTo (state, "marche", um, true);
+    follow.referTo (state, followProp, um, false);
 
     for (auto& p : info.params)
     {
@@ -176,6 +177,69 @@ void StudioEffect::setValue (int param, float value)
     state.setProperty (p.id, juce::jlimit (p.minimum, p.maximum, value), getUndoManager());
 }
 
+//==============================================================================
+const juce::Identifier StudioEffect::followProp ("suivreProjet");
+
+void StudioEffect::setFollowingKey (bool shouldFollow)
+{
+    if (! canFollowKey())
+        return;
+
+    // En arrêtant de suivre, l'effet garde la tonalité qu'il utilisait : rien ne saute à l'oreille.
+    if (! shouldFollow && isFollowingKey())
+        if (const auto key = ProjectKey::getKeyAt (edit, edit.getTransport().getPosition().inSeconds()))
+        {
+            setValue (keyParam, (float) key->root);
+            setValue (scaleParam, key->minor ? 2.0f : 1.0f);
+        }
+
+    follow = shouldFollow;
+    updateProjectKeys();
+}
+
+std::optional<MusicalKey> StudioEffect::getKeyInUse (double time) const
+{
+    if (isFollowingKey())
+        if (const auto key = ProjectKey::getKeyAt (edit, time))
+            return key;
+
+    if (! canFollowKey() || getValue (scaleParam) < 0.5f)
+        return {};
+
+    return MusicalKey { juce::roundToInt (getValue (keyParam)), getValue (scaleParam) > 1.5f };
+}
+
+void StudioEffect::updateProjectKeys()
+{
+    if (! canFollowKey())
+        return;
+
+    const auto timeline = isFollowingKey() ? ProjectKey::getTimeline (edit) : ProjectKey::Timeline();
+    const juce::SpinLock::ScopedLockType hold (keysLock);
+    nextKeys.num = juce::jmin (timeline.size(), nextKeys.steps.size());
+    std::copy_n (timeline.begin(), nextKeys.num, nextKeys.steps.begin());
+    keysChanged = true;
+}
+
+const MusicalKey* StudioEffect::getKeyToFollow()
+{
+    if (keysChanged)
+        if (const juce::SpinLock::ScopedTryLockType hold (keysLock); hold.isLocked())
+        {
+            keys = nextKeys;
+            keysChanged = false;
+        }
+
+    const MusicalKey* key = nullptr;
+
+    for (size_t i = 0; i < keys.num; ++i)
+        if (i == 0 || keys.steps[i].start <= chunkTime + 1.0e-6)
+            key = &keys.steps[i].key;
+
+    return key;
+}
+
+//==============================================================================
 void StudioEffect::setOn (bool shouldBeOn)
 {
     on = shouldBeOn;        // la suite se passe dans valueTreePropertyChanged(), aussi pour « Annuler »
@@ -190,6 +254,9 @@ void StudioEffect::valueTreePropertyChanged (juce::ValueTree& v, const juce::Ide
         onForAudio = (bool) v.getProperty (property, true);
         edit.restartPlayback();     // le retard de l'effet a pu changer : le moteur réaligne les pistes
     }
+
+    if (v == state && property == followProp)
+        updateProjectKeys();
 
     if (v == state)
         for (size_t i = 0; i < parameters.size(); ++i)
@@ -217,6 +284,7 @@ void StudioEffect::initialise (const te::PluginInitialisationInfo& i)
     firstChunk = true;
     resetRequested = false;
     reductionDb = sungNote = targetNote = 0.0f;
+    updateProjectKeys();
     prepare (rate);
     clear();
 }
@@ -269,6 +337,7 @@ void StudioEffect::applyToBuffer (const te::PluginRenderContext& context)
             r[(size_t) i] = right != nullptr ? right[i] : left[i];
         }
 
+        chunkTime = context.editTime.getStart().inSeconds() + done / rate;
         render (l.data(), r.data(), num, current.data());
 
         for (int i = 0; i < num; ++i)
@@ -425,7 +494,9 @@ namespace
 
         void render (float* l, float* r, int n, const float* v) override
         {
-            corrector.process (l, r, n, { juce::roundToInt (v[0]), juce::roundToInt (v[1]), v[2], v[3] * 0.01f });
+            const auto key = getKeyToFollow();
+            corrector.process (l, r, n, { key != nullptr ? key->root : juce::roundToInt (v[keyParam]),
+                                          key != nullptr ? (key->minor ? 2 : 1) : juce::roundToInt (v[scaleParam]), v[2], v[3] * 0.01f });
             sungNote = corrector.sungNote.load();
             targetNote = corrector.targetNote.load();
         }

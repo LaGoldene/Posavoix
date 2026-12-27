@@ -1,5 +1,6 @@
 // Posavoix - Copyright (C) 2026 - licence AGPL v3 ou ultérieure, voir LICENSE.
 #include "Presets.h"
+#include "SafeFile.h"
 
 namespace
 {
@@ -183,11 +184,8 @@ juce::Result PresetLibrary::write (const juce::File& file, const juce::String& n
     root->setProperty ("name", name);
     root->setProperty ("effects", effects);
 
-    // Écrit à côté puis remplace : une coupure de courant n'abîme pas l'ancien fichier.
-    juce::TemporaryFile temporary (file);
-
-    if (! temporary.getFile().replaceWithText (juce::JSON::toString (juce::var (root.release()))) || ! temporary.overwriteTargetFileWithTemporary())
-        return juce::Result::fail (U ("Impossible d'enregistrer le preset : ") + file.getFullPathName());
+    if (const auto written = safefile::write (file, juce::JSON::toString (juce::var (root.release()))); written.failed())
+        return juce::Result::fail (U ("Impossible d'enregistrer le preset. ") + written.getErrorMessage());
 
     return juce::Result::ok();
 }

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Session.h"
+#include "SoundLibrary.h"
 
 //==============================================================================
 /** Conversion temps <-> pixels, partagée par la règle, les pistes et le curseur. */
@@ -16,7 +17,7 @@ struct TimeScale
 class ArrangeView;
 
 //==============================================================================
-/** Vu-mètre horizontal. */
+/** Vu-mètre horizontal à segments : vert, jaune, puis rouge quand le son sature. */
 class LevelMeter  : public juce::Component,
                     private juce::Timer
 {
@@ -33,8 +34,8 @@ private:
 
     juce::WeakReference<te::LevelMeasurer> source;
     te::LevelMeasurer::Client client;
-    float levelDb = -100.0f;
-    juce::uint32 clipTime = 0;
+    float levelDb = -100.0f, peakDb = -100.0f;
+    juce::uint32 clipTime = 0, peakTime = 0;
 };
 
 //==============================================================================
@@ -133,22 +134,34 @@ private:
 };
 
 //==============================================================================
-class RulerView  : public juce::Component
+class RulerView  : public juce::Component,
+                   public juce::TooltipClient
 {
 public:
     explicit RulerView (ArrangeView& v) : view (v) {}
     void paint (juce::Graphics&) override;
-    void mouseDown (const juce::MouseEvent& e) override     { mouseDrag (e); }
+    void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    juce::String getTooltip() override;
+
+    static constexpr int loopHeight = 12;           // la barre de la boucle, en haut de la règle
 
 private:
+    enum class Part { playhead, loopStart, loopEnd, wholeLoop, newLoop };
+    Part getPartAt (juce::Point<int>) const;
+
     ArrangeView& view;
+    Part dragged = Part::playhead;
+    double grabbed = 0.0;                           // l'instant attrapé
+    te::TimeRange loopBefore;
 };
 
 //==============================================================================
 /** Toute la zone de travail : en-têtes à gauche, temps à droite. */
 class ArrangeView  : public juce::Component,
                      public juce::FileDragAndDropTarget,
+                     public juce::DragAndDropTarget,
                      private juce::ScrollBar::Listener,
                      private te::ValueTreeAllEventListener,
                      private juce::AsyncUpdater,
@@ -159,6 +172,8 @@ public:
     ~ArrangeView() override;
 
     void projectOpened();
+    /** Un fichier son est revenu, ou parti : redessine les formes d'onde. */
+    void refreshWaves()                     { needsClips = true; triggerAsyncUpdate(); }
     void projectClosing();
 
     void paint (juce::Graphics&) override;
@@ -171,6 +186,12 @@ public:
     void fileDragExit (const juce::StringArray&) override;
     void filesDropped (const juce::StringArray&, int x, int y) override;
 
+    // Un son tiré depuis le panneau « Sons ».
+    bool isInterestedInDragSource (const SourceDetails&) override;
+    void itemDragMove (const SourceDetails&) override;
+    void itemDragExit (const SourceDetails&) override;
+    void itemDropped (const SourceDetails&) override;
+
     void zoom (double factor, float anchorX);
     void zoomToFit();
     void scrollToTrack (te::AudioTrack&);
@@ -181,11 +202,16 @@ public:
     te::AudioTrack* trackAt (int laneAreaY) const;
     /** Rapproche un instant du début, du curseur ou du bord d'un autre clip, s'il en est tout près. */
     double snap (double seconds, const te::Clip* ignored) const;
+    /** Allume ou éteint la boucle. La première fois, sur le clip choisi, sinon sur quatre mesures à partir du curseur. */
+    void toggleLoop();
+    void loop (te::TimeRange);
     /** Montre où un son va arriver (coordonnées de cette vue), ou {-1, -1} pour ne rien montrer. */
     void showDropTarget (juce::Point<int> p)    { dropPosition = p; repaint(); }
 
     // Montage du clip sélectionné.
     void splitAtPlayhead();
+    /** Fait défiler jusqu'à cet instant s'il n'est pas à l'écran. */
+    void scrollToTime (te::TimePosition);
     void duplicateSelection();
     void copySelection();
     void deleteSelection();
@@ -197,14 +223,18 @@ public:
     juce::Component& getAddTrackButton()    { return addTrackButton; }
 
     std::function<void (juce::Array<juce::File>, te::AudioTrack*, te::TimePosition)> onImport;
+    std::function<void (const Sound&, te::AudioTrack*, te::TimePosition)> onSoundDropped;
     std::function<void (te::AudioTrack&)> onShowEffects;
+    std::function<void (te::WaveAudioClip&)> onFindSound;       // le fichier de ce clip n'est plus là
+    std::function<void()> onLoopChanged;            // depuis le menu d'un clip
     std::function<void (juce::String)> onHint;      // explique pourquoi une action n'a rien fait
 
     Session& session;
     TimeScale scale;
     juce::Component laneArea;
 
-    static constexpr int headerWidth = 292, rowHeight = 92, rulerHeight = 30, scrollSize = 12;
+    static constexpr int headerWidth = 292, rowHeight = 92, rulerHeight = 46, scrollSize = 12;
+    static constexpr int keyLaneHeight = 17;        // la bande des tonalités, en bas de la règle
 
 private:
     void valueTreeChanged() override {}

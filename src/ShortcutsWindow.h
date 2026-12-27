@@ -33,8 +33,15 @@ private:
         std::unique_ptr<juce::Label> keys, action;      // sans touches : le titre d'un groupe
     };
 
-    std::vector<Row> makeRows (const std::vector<Shortcut>&);
-    std::unique_ptr<juce::Label> makeLabel (const juce::String&, float size, bool bold, juce::Colour);
+    /** Des touches de clavier dessinées, comme « Ctrl + Z ». */
+    struct Keycaps  : public juce::Label
+    {
+        using juce::Label::Label;
+        void paint (juce::Graphics&) override;
+    };
+
+    std::vector<Row> makeRows (const std::vector<Shortcut>&, bool areKeys);
+    std::unique_ptr<juce::Label> makeLabel (std::unique_ptr<juce::Label>, const juce::String&, juce::Font, juce::Colour);
     static int layOut (std::vector<Row>&, juce::Rectangle<int>);
 
     std::vector<Row> keyboardRows, mouseRows;

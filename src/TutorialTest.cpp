@@ -496,14 +496,14 @@ int runTutorialTest (const juce::File& folder)
         me.session.toggleRecord();
         me.wait();
 
-        // Préparer la piste de la musique au lieu de la bonne : la musique serait remplacée.
+        // Préparer la piste de la musique au lieu de la bonne.
         me.next();
         me.next();
         report.check (me.importSound (music), "musique importee");
         me.next();
         me.session.setArmed (*me.session.getTracks()[0], true);
         me.wait();
-        report.check (t.getContent().warning && ! t.getContent().actions[0].done, "mauvaise piste : il previent avant d'effacer la musique");
+        report.check (t.getContent().warning && ! t.getContent().actions[0].done, "mauvaise piste : il montre la bonne");
         me.look ("41-mauvaise-piste");
         me.clickTarget();
         report.check (me.session.isArmed (*me.session.getTracks()[1]) && ! t.getContent().warning, "le bouton entoure remet la bonne piste");

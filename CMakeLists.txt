@@ -1,7 +1,7 @@
 # Posavoix - logiciel libre (AGPL v3)
 cmake_minimum_required(VERSION 3.22)
 
-project(Posavoix VERSION 0.5.1 LANGUAGES C CXX)
+project(Posavoix VERSION 0.6.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -48,6 +48,11 @@ juce_add_gui_app(Posavoix
 
 juce_generate_juce_header(Posavoix)
 
+# Les bruitages, rangés dans le logiciel lui-même.
+file(GLOB SOUND_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/sons/*.ogg")
+juce_add_binary_data(PosavoixSons HEADER_NAME SonsData.h NAMESPACE SonsData
+    SOURCES assets/sons/sons.json ${SOUND_FILES})
+
 target_sources(Posavoix PRIVATE
     src/Main.cpp
     src/Effects.cpp
@@ -57,8 +62,27 @@ target_sources(Posavoix PRIVATE
     src/OnlineLibrary.cpp
     src/LibraryWindow.cpp
     src/EffectsPanel.cpp
+    src/Rescue.cpp
+    src/SafeFile.cpp
     src/Session.cpp
+    src/SessionExport.cpp
+    src/SessionFiles.cpp
+    src/SessionTakes.cpp
+    src/TakeFile.cpp
+    src/MediaCodec.cpp
+    src/Metronome.cpp
+    src/MissingSounds.cpp
     src/ArrangeView.cpp
+    src/Theme.cpp
+    src/KeyFinder.cpp
+    src/KeyView.cpp
+    src/SoundLibrary.cpp
+    src/SoundPanel.cpp
+    src/ProjectKey.cpp
+    src/ProjectTempo.cpp
+    src/TempoFinder.cpp
+    src/TempoView.cpp
+    src/Preview.cpp
     src/Tutorial.cpp
     src/ShortcutsWindow.cpp
     src/MainComponent.cpp
@@ -68,6 +92,15 @@ target_sources(Posavoix PRIVATE
     src/PluginTest.cpp
     src/OnlineTest.cpp
     src/TutorialTest.cpp
+    src/KeyTest.cpp
+    src/LoopTest.cpp
+    src/CardTest.cpp
+    src/MissingTest.cpp
+    src/TempoTest.cpp
+    src/SoundTest.cpp
+    src/RescueTest.cpp
+    src/ExportTest.cpp
+    src/ImportTest.cpp
     src/AudioCheck.cpp)
 
 # Vide : le studio marche, mais dit que la bibliothèque n'est pas encore ouverte. Pour les essais : variable d'environnement STUDIO_BIBLIOTHEQUE.
@@ -100,4 +133,8 @@ target_link_libraries(Posavoix PRIVATE
     juce::juce_audio_processors
     juce::juce_audio_utils
     rnnoise
+    PosavoixSons
     juce::juce_recommended_config_flags)
+
+# Outils de fabrication (réglage de la tonalité, sons) : hors du logiciel, compilés seulement à la demande.
+add_subdirectory(outils)

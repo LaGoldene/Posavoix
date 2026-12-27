@@ -118,6 +118,11 @@ namespace test
             for (int n = juce::roundToInt (seconds * rate / blockSize); --n >= 0;)
             {
                 juce::MidiBuffer midi;
+
+                if (inputOffset != 0.0f)
+                    for (int ch = 0; ch < loop.getNumChannels(); ++ch)
+                        juce::FloatVectorOperations::fill (loop.getWritePointer (ch), inputOffset, loop.getNumSamples());
+
                 audio.processBlock (loop, midi);
                 pump (2);
             }
@@ -126,6 +131,7 @@ namespace test
         te::Engine engine;
         te::HostedAudioDeviceInterface& audio;
         juce::AudioBuffer<float> loop { 2, blockSize };
+        float inputOffset = 0.0f;       // si différent de 0, le micro n'envoie que ce décalage constant
     };
 
     inline juce::Result exportAndWait (Session& s, const juce::File& f)
@@ -133,7 +139,7 @@ namespace test
         bool done = false;
         auto outcome = juce::Result::ok();
 
-        if (auto r = s.startExport (f, [&] (juce::Result res) { outcome = res; done = true; }); r.failed())
+        if (auto r = s.startExport (f, [&] (const Session::ExportEnd& end) { outcome = end.result; done = true; }); r.failed())
             return r;
 
         for (int i = 0; i < 1500 && ! done; ++i)

@@ -114,7 +114,7 @@ int runSelfTest (const juce::File& folder)
         const auto& takes = voice->getClips();
         report.check (takes.size() == 2 && ! takes[0]->getEditTimeRange().overlaps (takes[1]->getEditTimeRange()),
                       "une nouvelle prise remplace l'ancienne", juce::String (takes.size()) + " clips");
-        session.edit->undo();
+        session.undo();
         pump (100);
         report.check (takes.size() == 1 && std::abs (takes.getFirst()->getPosition().getLength().inSeconds() - firstLength) < 0.001,
                       "Ctrl+Z rend l'ancienne prise");
@@ -136,13 +136,13 @@ int runSelfTest (const juce::File& folder)
         beat->setMute (false);
         voice->setMute (false);
 
-        session.edit->clickTrackEnabled = true;
+        session.setMetronome (true);
         beat->setMute (true);
         voice->setMute (true);
         exportAndWait (session, muted);
         const auto noClick = load (muted);
         report.check (noClick.getNumSamples() == 0 || noClick.getMagnitude (0, noClick.getNumSamples()) < 0.0001f, "le metronome n'est pas exporte");
-        session.edit->clickTrackEnabled = false;
+        session.setMetronome (false);
         beat->setMute (false);
         voice->setMute (false);
 
@@ -151,7 +151,7 @@ int runSelfTest (const juce::File& folder)
         session.edit->getUndoManager().beginNewTransaction();
         session.deleteTrack (*session.getTracks()[1]);
         const auto afterDelete = session.getTracks().size();
-        session.edit->undo();
+        session.undo();
         report.check (afterDelete == 1 && session.getTracks().size() == 2 && session.getTracks()[1]->getClips().size() == 1,
                       "suppression d'une piste puis annulation");
 
@@ -585,7 +585,7 @@ int runInterfaceTest (const juce::File& folder)
                     keys.push_back (k);
                 }
 
-            report.check (keys.size() == 18 && doubles.isEmpty(), "raccourcis : une seule action par touche", juce::String (keys.size()) + " touches, doubles : " + doubles.joinIntoString (", "));
+            report.check (keys.size() == 23 && doubles.isEmpty(), "raccourcis : une seule action par touche", juce::String (keys.size()) + " touches, doubles : " + doubles.joinIntoString (", "));
 
             press (juce::KeyPress::F1Key);
             pump (100);
@@ -627,6 +627,122 @@ int runInterfaceTest (const juce::File& folder)
                 press (juce::KeyPress::F1Key);
                 report.check (! window->isVisible(), "F1 la montre puis la cache");
             }
+        }
+
+        // Le panneau « Sons ».
+        {
+            auto& panel = main.getSounds();
+            press ('B');
+            pump (100);
+            report.check (panel.isVisible() && panel.getShown().size() == SoundLibrary::getSounds().size(), "B ouvre les sons", juce::String (panel.getShown().size()) + " sons");
+            panel.setSearch ("sirene");
+            const auto found = panel.getShown().size();
+            panel.setSearch ({});
+            panel.setCategory ("impacts");
+            const auto impacts = panel.getShown().size();
+            panel.setCategory ("favoris");
+            const auto none = panel.getShown().size();
+            snapshot (main, "16-sons-favoris-vide");
+            panel.setCategory ({});
+            panel.select (3, false);
+            panel.toggleFavourite (*panel.getSelected());
+            panel.setCategory ("favoris");
+            const auto one = panel.getShown().size();
+            report.check (found >= 2 && impacts == 7 && none == 0 && one == 1, "chercher, trier par famille, garder en favori",
+                          juce::String (found) + " / " + juce::String (impacts) + " / " + juce::String (none) + " / " + juce::String (one));
+            panel.setCategory ({});
+            panel.select (3, true);
+            const bool listening = main.getPlayer().isPlaying();
+            snapshot (main, "16-sons");
+            main.getPlayer().stop();
+            const auto clipsBefore = [&] { int n = 0; for (auto t : session.getTracks()) n += t->getClips().size(); return n; };
+            const auto numBefore = clipsBefore();
+            session.edit->getTransport().setPosition (te::TimePosition::fromSeconds (30.0));
+            panel.addButton.onClick();
+            pump (150);
+            report.check (listening && clipsBefore() == numBefore + 1, "ecouter un son, puis le poser au curseur");
+            main.getArrange().scrollToTime (te::TimePosition::fromSeconds (500.0));
+            const auto away = main.getArrange().scale.startSeconds;
+            press (juce::KeyPress::homeKey);
+            report.check (away > 100.0 && main.getArrange().scale.startSeconds == 0.0, "Debut ramene l'ecran au debut du morceau");
+            session.edit->getTransport().setPosition (te::TimePosition::fromSeconds (30.0));
+            press ('Z', ctrl);
+            pump (100);
+            // Tirer un son du panneau jusqu'à une piste vide.
+            {
+                auto& arrange = main.getArrange();
+                const auto wanted = session.getTracks()[5];
+                arrange.scrollToTrack (*session.getTracks()[0]);
+                const juce::Point<int> where (ArrangeView::headerWidth + juce::roundToInt (20.0 * arrange.scale.pixelsPerSecond), ArrangeView::rulerHeight + 3 * ArrangeView::rowHeight + 20);
+                juce::DragAndDropTarget::SourceDetails sound (SoundLibrary::toDragText (*SoundLibrary::find ("clap")), &panel, where), other ("autre chose", &panel, where);
+                arrange.scrollToTrack (*wanted);
+                const auto dropped = [&] { for (auto t : session.getTracks()) for (auto c : t->getClips()) if (SoundLibrary::isFromLibrary (*c) && c->getName() == "Clap") return c; return (te::Clip*) nullptr; };
+                const bool interested = arrange.isInterestedInDragSource (sound) && ! arrange.isInterestedInDragSource (other);
+                arrange.itemDropped (sound);
+                pump (100);
+                report.check (interested && dropped() != nullptr && std::abs (dropped()->getPosition().getStart().inSeconds() - 20.0) < 0.6, "tirer un son du panneau vers les pistes",
+                              dropped() != nullptr ? dropped()->getTrack()->getName() + " a " + juce::String (dropped()->getPosition().getStart().inSeconds(), 2) + " s" : juce::String());
+                press ('Z', ctrl);
+                pump (60);
+                arrange.scrollToTrack (*session.getTracks()[0]);
+            }
+
+            session.edit->getTransport().setPosition (te::TimePosition::fromSeconds (12.0));
+
+            for (auto [w, h] : { std::pair (1040, 600), std::pair (1920, 1000) })
+            {
+                main.setBounds (0, 0, w, h);
+                pump (100);
+                report.check (panel.getRight() <= main.getWidth() && panel.getX() > 640 && panel.getBottom() <= main.getHeight(), "le panneau « Sons » tient en " + juce::String (w), panel.getBounds().toString());
+                snapshot (main, "16-sons-" + juce::String (w));
+            }
+
+            main.setBounds (0, 0, 1240, 760);
+            press ('B');
+            report.check (! panel.isVisible(), "B le referme");
+        }
+
+        // La bulle de la tonalité.
+        {
+            press ('T');
+            const bool opened = main.getKeyView() != nullptr;
+            press ('T');
+            pump (300);
+            report.check (opened && main.getKeyView() == nullptr, "T ouvre la tonalite, et la referme");
+
+            // JUCE ferme les bulles d'un programme en arrière-plan, comme l'est ce contrôle : on en construit une à part.
+            studio.run (0.1);      // laisse l'écoute du son s'éteindre
+            KeyView key (session, main.getPlayer());
+            juce::CallOutBox box (key, { 860, 10, 100, 46 }, &main);
+            box.setVisible (true);
+
+            auto picture = [&] (const juce::String& name)
+            {
+                pump (400);
+                savePicture (box, name);
+                int outside = 0;
+
+                for (auto c : key.getChildren())
+                    outside += ! c->isVisible() || key.getLocalBounds().contains (c->getBounds()) ? 0 : 1;
+
+                report.check (outside == 0 && box.getBottom() <= main.getHeight(), "la bulle est entiere : " + name, box.getBounds().toString());
+            };
+
+            picture ("17-tonalite-avant");
+            session.findKey (dynamic_cast<te::WaveAudioClip&> (*session.getTracks()[0]->getClips().getFirst()).getCurrentSourceFile());
+            picture ("17-tonalite-cherche");
+
+            for (int i = 0; i < 1500 && session.isFindingKey(); ++i)
+                pump (20);
+
+            picture ("17-tonalite-trouvee");
+            session.setKeyByHand ({ { 0.0, { 9, true } }, { 40.0, { 0, false } } });
+            picture ("17-tonalite-a-la-main");
+            snapshot (main, "17-tonalite-pistes");
+            report.check (main.getKeyDisplay().getTitle().isNotEmpty() || main.getKeyDisplay().getTooltip().isNotEmpty(), "l'afficheur se lit aussi sans l'ecran", main.getKeyDisplay().getTitle());
+            press ('Z', ctrl);
+            main.getArrange().scrollToTrack (*session.getTracks()[0]);
+            pump (60);
         }
 
         // Un plugin VST3 dans le panneau, avec sa fenêtre.
@@ -720,7 +836,9 @@ int runInterfaceTest (const juce::File& folder)
         waitForExport();
         report.check (! session.isExporting() && ! cancelledFile.exists(), "export annule : pas de fichier a moitie ecrit");
 
-        // Annulé par le code et non par le bouton : l'interface le signale comme une erreur, on ferme ce message.
+        report.check (juce::Component::getCurrentlyModalComponent() == nullptr, "annuler n'est pas une erreur");
+        main.exportTo (session.getAudioFolder().getChildFile ("clacs.wav"), false);
+        pump (30);
         report.check (juce::Component::getCurrentlyModalComponent() != nullptr, "les erreurs sont affichees");
         snapshot (*juce::Component::getCurrentlyModalComponent(), "7-message");
         juce::Component::getCurrentlyModalComponent()->exitModalState (0);
@@ -759,6 +877,54 @@ int runInterfaceTest (const juce::File& folder)
         report.check (chain() == "studioDenoise" && ! session.edit->getUndoManager().canUndo(), "un seul Ctrl+Z rend les anciens effets", chain());
         press ('Y', ctrl);
         report.check (chain() == "studioReverb", "Ctrl+Y remet le preset", chain());
+
+        // Un vrai petit morceau, pour l'image du README.
+        session.createProject (folder, U ("Premier morceau"));
+        main.showEffects (false);
+        auto tracks = session.getTracks();
+        importSound (beat, tracks[0], 0.0);
+        juce::Random random (3);
+        juce::AudioBuffer<float> sung (1, (int) (rate * 58.0));
+        sung.clear();
+
+        for (double t = 0.4; t < 57.0;)
+        {
+            const auto length = 0.15 + 0.5 * random.nextDouble(), level = 0.25 + 0.5 * random.nextDouble(), f = 180.0 + 120.0 * random.nextDouble();
+
+            for (int i = 0; i < (int) (length * rate) && (int) (t * rate) + i < sung.getNumSamples(); ++i)
+                sung.setSample (0, (int) (t * rate) + i, (float) (level * std::sin (i * f * 0.0001425) * std::sin (juce::MathConstants<double>::pi * i / (length * rate)) * (0.6 + 0.4 * random.nextDouble())));
+
+            t += length + (random.nextInt (5) == 0 ? 1.4 : 0.05 + 0.1 * random.nextDouble());
+        }
+
+        const auto voiceFile = folder.getChildFile ("Couplet.wav");
+        writeWav (voiceFile, sung);
+        importSound (voiceFile, tracks[1], 12.0);
+        const auto choir = session.addTrack (U ("Refrain"));
+        session.splitClip (*tracks[1]->getClips().getFirst(), te::TimePosition::fromSeconds (44.0));
+        session.setClipPosition (*tracks[1]->getClips()[1], tracks[1]->getClips()[1]->getPosition(), choir);
+
+        for (auto [id, start] : { std::pair ("montee-longue", 2.5), std::pair ("impact-cinema", 12.0), std::pair ("montee-synthe", 38.8), std::pair ("impact-cinema", 44.0), std::pair ("descente-souffle", 70.0) })
+        {
+            te::Clip::Ptr added;
+            SoundLibrary::addTo (session, *SoundLibrary::find (id), nullptr, te::TimePosition::fromSeconds (start), added);
+        }
+
+        session.setKeyByHand ({ { 0.0, { 9, true } }, { 44.0, { 0, false } } });
+        main.setBounds (0, 0, 1440, 860);
+        main.getArrange().zoomToFit();
+        main.getArrange().selectTrack (tracks[1]);
+        main.showEffects (true);
+        main.getEffects().applyPreset (PresetLibrary::getFactoryPresets()[2]);
+        main.showSounds (true);
+        main.getSounds().select (8, false);
+        session.edit->getTransport().setPosition (te::TimePosition::fromSeconds (44.0));
+        main.getArrange().zoomToFit();
+        pump (1500);
+        Session::getEffects (*tracks[1]).getFirst()->sungNote = 57.2f;
+        Session::getEffects (*tracks[1]).getFirst()->targetNote = 57.0f;
+        snapshot (main, "18-vitrine");
+        report.check (session.getTracks().size() == 4 && main.getEffects().getNumCards() >= 4, "un petit morceau complet", juce::String (session.getTracks().size()) + " pistes");
     }
 
     report.log (report.failures == 0 ? "RESULTAT : tout est bon" : "RESULTAT : " + juce::String (report.failures) + " echec(s)");

@@ -96,7 +96,7 @@ public:
     juce::TextButton backButton, nextButton;
     CrossButton closeButton;
 
-    static constexpr int preferredWidth = 304;
+    static constexpr int preferredWidth = 326;
     /** « Mon premier morceau », ou « Mon premier morceau 2 » si le premier existe déjà. */
     static juce::String getFreeProjectName (const juce::File& projectsFolder);
 

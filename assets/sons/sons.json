@@ -1,0 +1,677 @@
+{
+ "categories": [
+  {
+   "id": "montees",
+   "nom": "Montées"
+  },
+  {
+   "id": "descentes",
+   "nom": "Descentes"
+  },
+  {
+   "id": "impacts",
+   "nom": "Impacts"
+  },
+  {
+   "id": "souffles",
+   "nom": "Souffles"
+  },
+  {
+   "id": "batterie",
+   "nom": "Batterie"
+  },
+  {
+   "id": "electro",
+   "nom": "Électronique"
+  },
+  {
+   "id": "objets",
+   "nom": "Objets et rue"
+  },
+  {
+   "id": "ambiances",
+   "nom": "Ambiances"
+  }
+ ],
+ "sons": [
+  {
+   "id": "montee-souffle-courte",
+   "nom": "Montée souffle courte",
+   "categorie": "montees",
+   "mots": "riser bruit blanc transition build up 2 secondes",
+   "boucle": false,
+   "duree": 2.407,
+   "forme": "12222233344556677888aa9bcceeeeghihjjlmmnqqtqsruxyxwxzzfeb997644333222111"
+  },
+  {
+   "id": "montee-souffle",
+   "nom": "Montée souffle",
+   "categorie": "montees",
+   "mots": "riser bruit blanc transition build up 4 secondes",
+   "boucle": false,
+   "duree": 4.382,
+   "forme": "112222333445456677778899aabcbeeeeiggjjkllmooporrsttutxwzwxxsd97654322211"
+  },
+  {
+   "id": "montee-synthe",
+   "nom": "Montée synthé",
+   "categorie": "montees",
+   "mots": "riser uplifter tension transition build up",
+   "boucle": false,
+   "duree": 5.143,
+   "forme": "223345677888a99adeedcedfhhjgghkhjoopqlmlnonptvtstuuxwxzyjgeca85543322111"
+  },
+  {
+   "id": "montee-longue",
+   "nom": "Montée longue",
+   "categorie": "montees",
+   "mots": "riser tension épique cinéma 8 secondes build up",
+   "boucle": false,
+   "duree": 9.447,
+   "forme": "12233455666677999aabcddfghhgffhhjkklkkmmmooqoprsvttuuuyywzyrhdc866433221"
+  },
+  {
+   "id": "montee-caisse-claire",
+   "nom": "Roulement qui monte",
+   "categorie": "montees",
+   "mots": "snare roll caisse claire riser build up drop",
+   "boucle": false,
+   "duree": 4.567,
+   "forme": "b43ba43db53ec53fc64ic54jc65kc65ococpcqbqcscucucqsuqtuvuwywvxuzwd97443221"
+  },
+  {
+   "id": "cymbale-inversee",
+   "nom": "Cymbale à l'envers",
+   "categorie": "montees",
+   "mots": "reverse cymbal crash transition aspiration",
+   "boucle": false,
+   "duree": 1.873,
+   "forme": "11111122222222233333333444445565566777879999aaaabdceedggggijjllnpoqpsuzu"
+  },
+  {
+   "id": "montee-inversee",
+   "nom": "Aspiration",
+   "categorie": "montees",
+   "mots": "reverse inversé suck transition voix refrain",
+   "boucle": false,
+   "duree": 1.946,
+   "forme": "11111122222222333333444555556677888888889abbccdeeghhijjlkoqpquzuvuzzwywn"
+  },
+  {
+   "id": "descente-souffle",
+   "nom": "Descente souffle",
+   "categorie": "descentes",
+   "mots": "downlifter bruit blanc transition après refrain",
+   "boucle": false,
+   "duree": 4.366,
+   "forme": "yzxxxxywvuttstssqppqnmnlnkkjkiighggggfedcccbcaa9989877666665444332221111"
+  },
+  {
+   "id": "descente-synthe",
+   "nom": "Descente synthé",
+   "categorie": "descentes",
+   "mots": "downlifter chute transition electro",
+   "boucle": false,
+   "duree": 3.943,
+   "forme": "uxwxzyxwwvvwzvuuyuxxuursttwywsusrtonmommliikghifgeedaa766544433222221111"
+  },
+  {
+   "id": "chute-de-basse",
+   "nom": "Chute de basse",
+   "categorie": "descentes",
+   "mots": "sub drop bass drop 808 grave trap transition",
+   "boucle": false,
+   "duree": 3.206,
+   "forme": "zzzzzyzzyyyyyyyyyyyxxxxxxxxxxxwwwwwwwvvuuttssrqqqpoonnmlkkjjihgfedcb9874"
+  },
+  {
+   "id": "arret-de-bande",
+   "nom": "Arrêt de bande",
+   "categorie": "descentes",
+   "mots": "tape stop ralentissement vinyle platine coupure",
+   "boucle": false,
+   "duree": 1.506,
+   "forme": "xwtuttyvvrrqzvustrpywuvsvtrvvyttovqstsosuspsroprpnpnqlmllqhmimifebdb4541"
+  },
+  {
+   "id": "chute-aigue",
+   "nom": "Chute aiguë",
+   "categorie": "descentes",
+   "mots": "laser zap dessin animé tombe",
+   "boucle": false,
+   "duree": 1.908,
+   "forme": "suvvvvwvwwzywwxwvuvvwvtxvttuvttsttrpwpomnmjhhgfcc89876554443333221221111"
+  },
+  {
+   "id": "extinction",
+   "nom": "Machine qui s'éteint",
+   "categorie": "descentes",
+   "mots": "power down courant coupure robot panne",
+   "boucle": false,
+   "duree": 2.537,
+   "forme": "xxxxxyzxxwwzyyzxxwwwwvwuuuvutuuvutsrssrrqrrqqrrpoponmlljiebc884332222111"
+  },
+  {
+   "id": "impact-cinema",
+   "nom": "Impact cinéma",
+   "categorie": "impacts",
+   "mots": "hit trailer bande annonce épique boom gros",
+   "boucle": false,
+   "duree": 3.238,
+   "forme": "twzvqupppmolkjjijjfifeddcdbbaba98877666655444444443333222222222221121111"
+  },
+  {
+   "id": "impact-court",
+   "nom": "Impact court",
+   "categorie": "impacts",
+   "mots": "hit punch coup sec transition",
+   "boucle": false,
+   "duree": 0.705,
+   "forme": "zyxvvtroookmkiehfedcdab99a9977767655654443544433323222222211111111111100"
+  },
+  {
+   "id": "boum-grave",
+   "nom": "Boum grave",
+   "categorie": "impacts",
+   "mots": "sub boom 808 profond basse",
+   "boucle": false,
+   "duree": 2.606,
+   "forme": "zyyxxxwvuussrqponmlkjihhgffedccbbaa9988877766665555444443333333222222233"
+  },
+  {
+   "id": "impact-metal",
+   "nom": "Impact métal",
+   "categorie": "impacts",
+   "mots": "hit métallique ferraille industriel choc",
+   "boucle": false,
+   "duree": 2.164,
+   "forme": "zutuqnkojjjfffdddcbbcab9897776665555544444443333333332222222111111111111"
+  },
+  {
+   "id": "explosion",
+   "nom": "Explosion",
+   "categorie": "impacts",
+   "mots": "bombe boom guerre film destruction",
+   "boucle": false,
+   "duree": 3.515,
+   "forme": "wzxywvtrnmlkkhifeeecbbab998876665749566333377363974322262222142111141111"
+  },
+  {
+   "id": "coup-sourd",
+   "nom": "Coup sourd",
+   "categorie": "impacts",
+   "mots": "thud chute corps porte étouffé",
+   "boucle": false,
+   "duree": 0.499,
+   "forme": "zwvvtstuslkheecdabaa88aba98777755665344444433333322122221111111111111000"
+  },
+  {
+   "id": "impact-inverse",
+   "nom": "Aspiration et impact",
+   "categorie": "impacts",
+   "mots": "reverse hit suck boom transition drop",
+   "boucle": false,
+   "duree": 3.436,
+   "forme": "2223345557799abbdefghjlmmxzzzvssokkigdfbcab99877665554433322222212111111"
+  },
+  {
+   "id": "souffle-rapide",
+   "nom": "Souffle rapide",
+   "categorie": "souffles",
+   "mots": "whoosh swish passage transition vidéo",
+   "boucle": false,
+   "duree": 0.437,
+   "forme": "12334566779abcdfhjillloquvsvzxvwzuwtuurqqqpknjiihhfedcca9987765543221100"
+  },
+  {
+   "id": "souffle-leger",
+   "nom": "Souffle léger",
+   "categorie": "souffles",
+   "mots": "whoosh doux air texte titre",
+   "boucle": false,
+   "duree": 0.677,
+   "forme": "12234556688adbbeefgghjkmnnrssruzxwxzxuuttqrnrqllkiiheeecbba9776554332110"
+  },
+  {
+   "id": "souffle-grave",
+   "nom": "Souffle grave",
+   "categorie": "souffles",
+   "mots": "whoosh lourd profond passage",
+   "boucle": false,
+   "duree": 1.79,
+   "forme": "33578aacdffhjjlmprqqvuvvzzxyvwusuppplkkjjhhfda97665554333333222222111111"
+  },
+  {
+   "id": "souffle-long",
+   "nom": "Souffle long",
+   "categorie": "souffles",
+   "mots": "whoosh cinéma transition lent",
+   "boucle": false,
+   "duree": 2.918,
+   "forme": "22334556779abcdeeghklmlportwwyzwzvuttrrnlmiieedba98776554443332222211111"
+  },
+  {
+   "id": "passage-gauche-droite",
+   "nom": "Passage gauche à droite",
+   "categorie": "souffles",
+   "mots": "whoosh stéréo pan traverse voiture flyby",
+   "boucle": false,
+   "duree": 1.694,
+   "forme": "22345678abcdgghkllnqpvvwtxwywyxzzxwuusvrqnmmjiggfeec99766543322322221111"
+  },
+  {
+   "id": "fouet",
+   "nom": "Fouet",
+   "categorie": "souffles",
+   "mots": "whip swish claquement rapide",
+   "boucle": false,
+   "duree": 0.512,
+   "forme": "2223334556679aaabceeeggikllomzkfc987786555545433333332322222211111111100"
+  },
+  {
+   "id": "grosse-caisse-808",
+   "nom": "Grosse caisse 808",
+   "categorie": "batterie",
+   "mots": "kick trap basse drum rap",
+   "boucle": false,
+   "duree": 1.106,
+   "forme": "zyxxwvutsrqponmlkkjihggfeeddccbbaa99888777666655554444433333333222222221"
+  },
+  {
+   "id": "grosse-caisse-seche",
+   "nom": "Grosse caisse sèche",
+   "categorie": "batterie",
+   "mots": "kick boom bap punch drum hip hop",
+   "boucle": false,
+   "duree": 0.356,
+   "forme": "zyyxwvusrrpnnlijiigffddccb9a99887676665545444333333222222222211111111000"
+  },
+  {
+   "id": "caisse-claire",
+   "nom": "Caisse claire",
+   "categorie": "batterie",
+   "mots": "snare drum hip hop boom bap",
+   "boucle": false,
+   "duree": 0.334,
+   "forme": "zxvvstspnmghhfeccbbc9998866665654444444332222222222222111111111111110000"
+  },
+  {
+   "id": "caisse-claire-trap",
+   "nom": "Caisse claire trap",
+   "categorie": "batterie",
+   "mots": "snare 808 drum claquante",
+   "boucle": false,
+   "duree": 0.294,
+   "forme": "zzyyyxuvroommljhifhdccca988876555564554543333332222222221111111111110000"
+  },
+  {
+   "id": "clap",
+   "nom": "Clap",
+   "categorie": "batterie",
+   "mots": "mains 808 trap drum",
+   "boucle": false,
+   "duree": 0.405,
+   "forme": "qrvxuuzttprnmojjigfeddcbba8878775665445443343332222222222111111111111000"
+  },
+  {
+   "id": "charleston-ferme",
+   "nom": "Charleston fermé",
+   "categorie": "batterie",
+   "mots": "hi hat closed hh trap drum",
+   "boucle": false,
+   "duree": 0.116,
+   "forme": "yzwsqplhoigffeeccab88876677555444433323222222111111111111110000000000000"
+  },
+  {
+   "id": "charleston-ouvert",
+   "nom": "Charleston ouvert",
+   "categorie": "batterie",
+   "mots": "hi hat open drum",
+   "boucle": false,
+   "duree": 0.543,
+   "forme": "ztqronomlkigfggddddcbaa9888777666655544444333333323222222221111111111100"
+  },
+  {
+   "id": "cymbale",
+   "nom": "Cymbale",
+   "categorie": "batterie",
+   "mots": "crash refrain drum accent",
+   "boucle": false,
+   "duree": 2.607,
+   "forme": "zspmmlkjjighfeedebccaba9998776776655555444443333333322222222222111111111"
+  },
+  {
+   "id": "rimshot",
+   "nom": "Coup de bois",
+   "categorie": "batterie",
+   "mots": "rimshot rim click stick drum trap",
+   "boucle": false,
+   "duree": 0.209,
+   "forme": "zrmkgdbabaa7786777765555455343333322222322222222121211111111111111000000"
+  },
+  {
+   "id": "shaker",
+   "nom": "Shaker",
+   "categorie": "batterie",
+   "mots": "maracas percussion afro latin",
+   "boucle": false,
+   "duree": 0.164,
+   "forme": "245778aabdffhgigimlmorurvzwyzswtswstswrplnnqmkjlklhhgffdddc9a76544443221"
+  },
+  {
+   "id": "claquement-doigts",
+   "nom": "Claquement de doigts",
+   "categorie": "batterie",
+   "mots": "snap finger rnb",
+   "boucle": false,
+   "duree": 0.37,
+   "forme": "h9zmdcbcabab9a8876667656566544455333333332322222222221211111111111111000"
+  },
+  {
+   "id": "cloche-808",
+   "nom": "Cloche 808",
+   "categorie": "batterie",
+   "mots": "cowbell phonk drum memphis",
+   "boucle": false,
+   "duree": 0.501,
+   "forme": "zzywuutqqqnlmliiihefecccbaaa98886666555544433333332222222212111111111100"
+  },
+  {
+   "id": "tom-grave",
+   "nom": "Tom grave",
+   "categorie": "batterie",
+   "mots": "drum fill percussion",
+   "boucle": false,
+   "duree": 0.829,
+   "forme": "zxwussqqmmklkiigggeeccccba9987767766555544444333333222222222211111111100"
+  },
+  {
+   "id": "bip-censure",
+   "nom": "Bip de censure",
+   "categorie": "electro",
+   "mots": "beep gros mot clean version radio 1000 hz",
+   "boucle": false,
+   "duree": 0.806,
+   "forme": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzyq9"
+  },
+  {
+   "id": "laser",
+   "nom": "Laser",
+   "categorie": "electro",
+   "mots": "zap pistolet jeu vidéo pew",
+   "boucle": false,
+   "duree": 0.583,
+   "forme": "zxxzvyutrpqomojkihgfeddcbbaa89877667655544344333332222221111111111111100"
+  },
+  {
+   "id": "piece",
+   "nom": "Pièce gagnée",
+   "categorie": "electro",
+   "mots": "coin jeu vidéo rétro 8 bits argent",
+   "boucle": false,
+   "duree": 0.586,
+   "forme": "zzyyxxwwwtzxwusrqonmlkjihgffedccbbaa998877766665554444433333332222222110"
+  },
+  {
+   "id": "niveau-gagne",
+   "nom": "Niveau gagné",
+   "categorie": "electro",
+   "mots": "level up victoire jeu vidéo réussite",
+   "boucle": false,
+   "duree": 1.312,
+   "forme": "spohutoniurnpmwuppvupmizyxwsrponkkihgfedccba9988776665554443333322221111"
+  },
+  {
+   "id": "erreur",
+   "nom": "Erreur",
+   "categorie": "electro",
+   "mots": "buzzer faux perdu refus wrong",
+   "boucle": false,
+   "duree": 0.726,
+   "forme": "rqoqstuvyzxwvusropqh211113crqpqstvwxzxvvtrqoqstuvxyxwvtsropstuvwyxwvurd4"
+  },
+  {
+   "id": "notification",
+   "nom": "Notification",
+   "categorie": "electro",
+   "mots": "message téléphone ding alerte",
+   "boucle": false,
+   "duree": 1.177,
+   "forme": "utqonmlozxvvttspnlkjjhgfeddcbba99888776665554444433333222222222111111111"
+  },
+  {
+   "id": "validation",
+   "nom": "Validation",
+   "categorie": "electro",
+   "mots": "ok succès correct bouton",
+   "boucle": false,
+   "duree": 0.406,
+   "forme": "wuqnkhfdba9776zywusqpnmkjihgfedcbba9988776665554444333332222222211111100"
+  },
+  {
+   "id": "clic",
+   "nom": "Clic",
+   "categorie": "electro",
+   "mots": "bouton interface souris menu",
+   "boucle": false,
+   "duree": 0.056,
+   "forme": "zvqnljgfdcba987665544433322222211111111111111110101000000000000000000000"
+  },
+  {
+   "id": "glitch-court",
+   "nom": "Glitch court",
+   "categorie": "electro",
+   "mots": "bug numérique parasite erreur transition",
+   "boucle": false,
+   "duree": 0.456,
+   "forme": "vyuvyuxuuzvwwwwwyyyyzyxxxxxppppqnmnmmuuuuuuuuuuuvvvvvvqqqqqmmnnnnnnmmgb1"
+  },
+  {
+   "id": "glitch-long",
+   "nom": "Glitch long",
+   "categorie": "electro",
+   "mots": "bug numérique parasite bégaiement hyperpop",
+   "boucle": false,
+   "duree": 1.406,
+   "forme": "xwxyyyyyxwwwxxyzyxttutust111111127vvyyyyvvvvwwwxyxxyyxtyyxvwwummnoooomme"
+  },
+  {
+   "id": "radio",
+   "nom": "Recherche de station",
+   "categorie": "electro",
+   "mots": "radio tuning parasites fm intro",
+   "boucle": false,
+   "duree": 2.406,
+   "forme": "stttututtqstssrsqsssvsvtttstssuvxxxyyywyzxxxzztrssttttstvttruttrsrssstrj"
+  },
+  {
+   "id": "robot",
+   "nom": "Robot",
+   "categorie": "electro",
+   "mots": "droïde machine parle futur",
+   "boucle": false,
+   "duree": 1.254,
+   "forme": "qtrjqtutrjsxwrnvxxsptvwwrjdpustpdlrvxyzwsisttoepvxxxvkgd9876443322221110"
+  },
+  {
+   "id": "klaxon-dancehall",
+   "nom": "Klaxon dancehall",
+   "categorie": "objets",
+   "mots": "air horn airhorn dj reggae soirée corne",
+   "boucle": false,
+   "duree": 2.173,
+   "forme": "wxywivzxxwixzxywoxzxyyyxxyyyyyyyxzxxyyxyxxyzzyyzxsedba987656543332222211"
+  },
+  {
+   "id": "sirene",
+   "nom": "Sirène",
+   "categorie": "objets",
+   "mots": "police alerte rue urgence",
+   "boucle": false,
+   "duree": 5.413,
+   "forme": "goquuwxvxyzxzxvvtvxvxywwuwtrvswuxwwxyywyuwvvwxuxxuqomfeca988554433322211"
+  },
+  {
+   "id": "sirene-club",
+   "nom": "Sirène dub",
+   "categorie": "objets",
+   "mots": "dub siren reggae sound system alarme",
+   "boucle": false,
+   "duree": 3.256,
+   "forme": "ppppppquuvvvuwxxxxxxxxzzzyzzzzyyyzvrqpqpqpljjjjjigedddedb999999975666554"
+  },
+  {
+   "id": "appareil-photo",
+   "nom": "Appareil photo",
+   "categorie": "objets",
+   "mots": "déclic camera flash shutter paparazzi",
+   "boucle": false,
+   "duree": 0.33,
+   "forme": "zf6676n95556444333uk967878999aaacbba9cbaaaa99977553322222221111111110000"
+  },
+  {
+   "id": "caisse-enregistreuse",
+   "nom": "Caisse enregistreuse",
+   "categorie": "objets",
+   "mots": "argent money cha ching cash tiroir",
+   "boucle": false,
+   "duree": 1.384,
+   "forme": "i44mi5vzwxusrnopvjihgggggghdfgb98ce8766555544444333333222222222111111111"
+  },
+  {
+   "id": "verre-casse",
+   "nom": "Verre qui casse",
+   "categorie": "objets",
+   "mots": "bris vitre glass éclat",
+   "boucle": false,
+   "duree": 1.128,
+   "forme": "zmjmoonkijlilidbefhgfhhegda97d9777cc9b644333222277547654b743322222111110"
+  },
+  {
+   "id": "horloge",
+   "nom": "Horloge",
+   "categorie": "objets",
+   "mots": "tic tac temps suspense montre seconde",
+   "boucle": false,
+   "duree": 3.794,
+   "forme": "w74211000w95321100vt63211000z85321100wp63211000u85321100xl64211000v85321"
+  },
+  {
+   "id": "battement-coeur",
+   "nom": "Battement de cœur",
+   "categorie": "objets",
+   "mots": "heartbeat coeur suspense tension peur",
+   "boucle": false,
+   "duree": 3.243,
+   "forme": "zmc633td521000000013zrf842sk831100000001vzka63ptb521000000015zrd743ti731"
+  },
+  {
+   "id": "cloche-eglise",
+   "nom": "Cloche d'église",
+   "categorie": "objets",
+   "mots": "bell glas village grave",
+   "boucle": false,
+   "duree": 4.844,
+   "forme": "zxtqpmjjigffffeedccba987776666666555554443333332222222222221111111111111"
+  },
+  {
+   "id": "sonnerie",
+   "nom": "Sonnerie de téléphone",
+   "categorie": "objets",
+   "mots": "phone ring appel allo ancien",
+   "boucle": false,
+   "duree": 3.018,
+   "forme": "vyzyzzxxxyyyyxxxyxwxyxyvvnbb975432vyyzyzzxxyyxyyxyyxwwxyxyvohb9765432221"
+  },
+  {
+   "id": "machine-a-ecrire",
+   "nom": "Machine à écrire",
+   "categorie": "objets",
+   "mots": "clavier touche typewriter texte frappe",
+   "boucle": false,
+   "duree": 2.422,
+   "forme": "t643v75x7533zo64s74z8543s7433v7433w753y853x8533nligeca987655443322221111"
+  },
+  {
+   "id": "foule-applaudit",
+   "nom": "Applaudissements",
+   "categorie": "objets",
+   "mots": "foule public concert bravo mains live",
+   "boucle": false,
+   "duree": 4.987,
+   "forme": "hjinpnnxtrttqtuwvuprqwzttuurtssruuuvtsuuortqqnoookknkjfhhfcdb87743222111"
+  },
+  {
+   "id": "pluie",
+   "nom": "Pluie",
+   "categorie": "ambiances",
+   "mots": "rain eau calme lofi météo",
+   "boucle": true,
+   "duree": 12.0,
+   "forme": "vqpoqmoooorpxrqxnoqqpwpooorsppsyonsopqrvsztorotnsprqpzqotvwpqnopotvqooos"
+  },
+  {
+   "id": "orage",
+   "nom": "Orage",
+   "categorie": "ambiances",
+   "mots": "tonnerre thunder pluie éclair",
+   "boucle": false,
+   "duree": 9.001,
+   "forme": "7acexzuqrmrolkihlolmkigigeeehigffeeeefeeeeeegdeeeeeedeeeccccbba9a8876653"
+  },
+  {
+   "id": "vent",
+   "nom": "Vent",
+   "categorie": "ambiances",
+   "mots": "wind tempête froid désert souffle",
+   "boucle": true,
+   "duree": 11.0,
+   "forme": "rrrpprqppmopqrpwzuuwutvtsprsrstutrqrqsttyswqtqostsuxsvvzwuurwvxsqpspqsrs"
+  },
+  {
+   "id": "vagues",
+   "nom": "Vagues",
+   "categorie": "ambiances",
+   "mots": "mer océan plage eau été",
+   "boucle": true,
+   "duree": 14.0,
+   "forme": "dimppruvwtrpnkjhedbaaabegjlrsuzzxvwtqomkhfdbbabcdhkmqswwvxtrolkhgfcba99b"
+  },
+  {
+   "id": "feu",
+   "nom": "Feu de camp",
+   "categorie": "ambiances",
+   "mots": "fire cheminée crépitement bois",
+   "boucle": true,
+   "duree": 12.0,
+   "forme": "binhcapojjfpgbejajsjoaareaasmuskermk9dg99hnfduj9brknwc9elscbvpokaaiamzec"
+  },
+  {
+   "id": "vinyle",
+   "nom": "Vinyle",
+   "categorie": "ambiances",
+   "mots": "craquements disque lofi vieux platine crackle",
+   "boucle": true,
+   "duree": 8.0,
+   "forme": "dcpn9iicionvmvb9gc9hmjffawignqgxojeffgqadimpisp9zjhnrajpelj9fmapdjjaiipg"
+  },
+  {
+   "id": "nuit",
+   "nom": "Nuit d'été",
+   "categorie": "ambiances",
+   "mots": "grillons cigales campagne calme",
+   "boucle": true,
+   "duree": 12.0,
+   "forme": "uunnymr8varuv7sxyfruuk7xkfjzs5wxq7uurfurrgukw9ugruxd5xvj6xv6murfguwguvur"
+  },
+  {
+   "id": "oiseaux",
+   "nom": "Oiseaux",
+   "categorie": "ambiances",
+   "mots": "birds matin forêt nature printemps",
+   "boucle": true,
+   "duree": 12.0,
+   "forme": "oe95444cjjmppnb7544444554nssonsvqpd76544rrg96544oszsyytjb754aoopsttutsno"
+  }
+ ]
+}

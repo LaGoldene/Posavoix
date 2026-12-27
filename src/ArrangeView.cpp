@@ -39,7 +39,7 @@ namespace
             for (int i = 0; i < theme::trackColours().size(); ++i)
             {
                 g.setColour (theme::trackColours()[i]);
-                g.fillRoundedRectangle (getCell (i).toFloat().reduced (4.0f), 7.0f);
+                g.fillRoundedRectangle (getCell (i).toFloat().reduced (4.0f), 3.0f);
             }
         }
 
@@ -158,6 +158,7 @@ void LevelMeter::setSource (te::LevelMeasurer* newSource)
 
 void LevelMeter::timerCallback()
 {
+    const auto now = juce::Time::getMillisecondCounter();
     auto newLevel = levelDb - 1.6f;
 
     if (source != nullptr)
@@ -167,36 +168,41 @@ void LevelMeter::timerCallback()
     newLevel = juce::jlimit (-100.0f, 12.0f, newLevel);
 
     if (newLevel >= -0.1f)
-        clipTime = juce::Time::getMillisecondCounter();
+        clipTime = now;
 
-    if (std::abs (newLevel - levelDb) > 0.05f)
+    // Le segment le plus haut reste allumé un instant : on a le temps de le lire.
+    auto newPeak = peakDb;
+
+    if (newLevel >= peakDb)
+    {
+        newPeak = newLevel;
+        peakTime = now;
+    }
+    else if (now - peakTime > 900)
+    {
+        newPeak = juce::jmax (newLevel, peakDb - 1.2f);
+    }
+
+    if (std::abs (newLevel - levelDb) > 0.05f || std::abs (newPeak - peakDb) > 0.05f)
     {
         levelDb = newLevel;
+        peakDb = newPeak;
         repaint();
     }
 }
 
 void LevelMeter::paint (juce::Graphics& g)
 {
-    auto r = getLocalBounds().toFloat();
-    g.setColour (theme::background);
-    g.fillRoundedRectangle (r, 2.5f);
-
-    const auto proportion = juce::jlimit (0.0f, 1.0f, juce::jmap (levelDb, -60.0f, 0.0f, 0.0f, 1.0f));
-
-    if (proportion > 0.0f)
-    {
-        const bool clipped = clipTime != 0 && juce::Time::getMillisecondCounter() - clipTime < 1500;
-        g.setColour (clipped ? theme::record : levelDb > -6.0f ? theme::solo : theme::accent);
-        g.fillRoundedRectangle (r.withWidth (r.getWidth() * proportion), 2.5f);
-    }
+    auto toProportion = [] (float db) { return juce::jlimit (0.0f, 1.0f, juce::jmap (db, -60.0f, 0.0f, 0.0f, 1.0f)); };
+    const bool clipped = clipTime != 0 && juce::Time::getMillisecondCounter() - clipTime < 1500;
+    theme::drawMeter (g, getLocalBounds().toFloat(), toProportion (levelDb), toProportion (peakDb), clipped);
 }
 
 //==============================================================================
 ClipView::ClipView (ArrangeView& v, te::WaveAudioClip& c)
     : view (v), clip (&c)
 {
-    if (const te::AudioFile file (clip->getAudioFile()); file.isValid())
+    if (const te::AudioFile file (clip->getAudioFile()); file.getFile().existsAsFile() && file.isValid())
         thumbnail = std::make_unique<te::SmartThumbnail> (clip->edit.engine, file, *this, &clip->edit);
 
     view.session.selection.addChangeListener (this);
@@ -214,8 +220,18 @@ void ClipView::paint (juce::Graphics& g)
     const auto position = getShownPosition();
     const bool selected = view.session.selection.isSelected (clip.get());
 
-    g.setColour (colour.withMultipliedBrightness (0.42f).withAlpha (dragging ? 0.75f : 1.0f));
-    g.fillRoundedRectangle (bounds, 5.0f);
+    // Un fond sombre teinté, et un bandeau de la couleur de la piste pour le nom.
+    const auto alpha = dragging ? 0.75f : 1.0f;
+    g.setGradientFill (juce::ColourGradient::vertical (colour.withMultipliedBrightness (0.4f).withMultipliedSaturation (0.85f).withAlpha (alpha), 0.0f,
+                                                       colour.withMultipliedBrightness (0.27f).withMultipliedSaturation (0.85f).withAlpha (alpha), (float) getHeight()));
+    g.fillRoundedRectangle (bounds, 3.0f);
+
+    {
+        const juce::Graphics::ScopedSaveState keep (g);
+        g.reduceClipRegion (0, 0, getWidth(), clipTitleHeight);
+        g.setColour (colour.withMultipliedBrightness (0.82f).withAlpha (alpha));
+        g.fillRoundedRectangle (bounds.withHeight ((float) clipTitleHeight + 6.0f), 3.0f);
+    }
 
     auto wave = getLocalBounds().withTrimmedTop (clipTitleHeight).reduced (0, 3);
 
@@ -230,7 +246,7 @@ void ClipView::paint (juce::Graphics& g)
             const auto start = te::TimePosition::fromSeconds (offset + visible.getX() / view.scale.pixelsPerSecond);
             const auto length = te::TimeDuration::fromSeconds (visible.getWidth() / view.scale.pixelsPerSecond);
 
-            g.setColour (colour.withMultipliedSaturation (0.85f).brighter (0.15f));
+            g.setColour (colour.withMultipliedSaturation (0.8f).brighter (0.2f));
             thumbnail->drawChannels (g, visible, { start, length }, clip->getGain());
         }
     }
@@ -238,7 +254,7 @@ void ClipView::paint (juce::Graphics& g)
     {
         g.setColour (theme::record);
         g.setFont (13.0f);
-        g.drawText (U ("Fichier audio introuvable"), wave.reduced (8, 0), juce::Justification::centredLeft);
+        g.drawFittedText (U ("Son introuvable. Clic droit pour le retrouver"), wave.reduced (8, 0), juce::Justification::centredLeft, 3, 1.0f);
     }
 
     for (const bool fadeIn : { true, false })
@@ -260,22 +276,26 @@ void ClipView::paint (juce::Graphics& g)
 
     if (getWidth() > 60)
     {
-        g.setColour (juce::Colours::white.withAlpha (0.9f));
-        g.setFont (12.5f);
+        g.setColour (juce::Colours::black.withAlpha (0.88f));
+        g.setFont (theme::label (12.5f, true));
         g.drawText (clip->getName(), getLocalBounds().removeFromTop (clipTitleHeight).withTrimmedLeft (18).withTrimmedRight (16),
                     juce::Justification::centredLeft);
     }
 
     if ((isMouseOverOrDragging() || selected) && ! getFadeHandle (true).isOrigin())
     {
-        g.setColour (juce::Colours::white);
-
         for (const bool fadeIn : { true, false })
-            g.fillEllipse (juce::Rectangle<float> (8.0f, 8.0f).withCentre (getFadeHandle (fadeIn)));
+        {
+            const auto dot = juce::Rectangle<float> (8.0f, 8.0f).withCentre (getFadeHandle (fadeIn));
+            g.setColour (juce::Colours::black.withAlpha (0.7f));
+            g.fillEllipse (dot.expanded (1.5f));
+            g.setColour (juce::Colours::white);
+            g.fillEllipse (dot);
+        }
     }
 
-    g.setColour (selected ? juce::Colours::white : colour.withAlpha (0.8f));
-    g.drawRoundedRectangle (bounds.reduced (selected ? 1.0f : 0.5f), 5.0f, selected ? 2.0f : 1.0f);
+    g.setColour (selected ? juce::Colours::white : juce::Colours::black.withAlpha (0.65f));
+    g.drawRoundedRectangle (bounds.reduced (selected ? 1.0f : 0.5f), 3.0f, selected ? 2.0f : 1.0f);
 }
 
 //==============================================================================
@@ -465,6 +485,16 @@ void ClipView::showMenu (te::TimePosition clicked)
         });
     };
 
+    if (! clip->getSourceFileReference().getFile().existsAsFile())
+    {
+        add (U ("Retrouver ce son…"), true, [] (ClipView& c)
+        {
+            if (c.view.onFindSound)
+                c.view.onFindSound (*c.clip);
+        });
+        m.addSeparator();
+    }
+
     add (U ("Couper ici"), range.contains (clicked), [clicked] (ClipView& c) { c.view.session.splitClip (*c.clip, clicked); });
     add (U ("Couper au curseur   (S)"), range.contains (playhead), [] (ClipView& c) { c.view.splitAtPlayhead(); });
     m.addSeparator();
@@ -474,6 +504,13 @@ void ClipView::showMenu (te::TimePosition clicked)
     {
         const auto area = c.localAreaToGlobal (c.getLocalBounds()).getIntersection (c.view.laneArea.getScreenBounds());
         juce::CallOutBox::launchAsynchronously (std::make_unique<ClipVolume> (c.clip), area, nullptr);
+    });
+    add (U ("Répéter ce passage en boucle"), true, [] (ClipView& c)
+    {
+        c.view.loop (c.clip->getEditTimeRange());
+
+        if (c.view.onLoopChanged)
+            c.view.onLoopChanged();
     });
     m.addSeparator();
     add (U ("Supprimer   (Suppr)"), true, [] (ClipView& c) { c.view.deleteSelection(); });
@@ -506,10 +543,10 @@ void LaneView::resized()
 void LaneView::paint (juce::Graphics& g)
 {
     const bool selected = view.getSelectedTrack() == track.get();
-    g.fillAll (selected ? theme::panel : theme::lane);
+    g.fillAll (selected ? theme::lane.brighter (0.05f) : theme::lane);
 
     const auto spacing = chooseTickSpacing (view.scale.pixelsPerSecond);
-    g.setColour (theme::line.withAlpha (0.45f));
+    g.setColour (theme::line.withAlpha (0.4f));
 
     for (auto t = std::floor (view.scale.startSeconds / spacing) * spacing;; t += spacing)
     {
@@ -521,7 +558,7 @@ void LaneView::paint (juce::Graphics& g)
         g.fillRect (x, 0.0f, 1.0f, (float) getHeight());
     }
 
-    g.setColour (theme::line);
+    g.setColour (juce::Colours::black);
     g.fillRect (0, getHeight() - 1, getWidth(), 1);
 }
 
@@ -564,7 +601,7 @@ void LaneView::paintOverChildren (juce::Graphics& g)
     const juce::Rectangle<int> area (x1, 4, juce::jmax (2, x2 - x1), getHeight() - 9);
 
     g.setColour (theme::record.withMultipliedBrightness (0.4f));
-    g.fillRoundedRectangle (area.toFloat(), 5.0f);
+    g.fillRoundedRectangle (area.toFloat(), 3.0f);
 
     const auto visible = area.reduced (0, 6).getIntersection (getLocalBounds());
 
@@ -576,7 +613,7 @@ void LaneView::paintOverChildren (juce::Graphics& g)
     }
 
     g.setColour (theme::record);
-    g.drawRoundedRectangle (area.toFloat().reduced (0.5f), 5.0f, 1.2f);
+    g.drawRoundedRectangle (area.toFloat().reduced (0.5f), 3.0f, 1.2f);
 }
 
 void LaneView::mouseDown (const juce::MouseEvent& e)
@@ -606,7 +643,7 @@ void LaneView::mouseDown (const juce::MouseEvent& e)
 HeaderView::HeaderView (ArrangeView& v, te::AudioTrack& t) : view (v), track (&t)
 {
     name.setEditable (false, true, false);
-    name.setFont (juce::FontOptions (15.5f, juce::Font::bold));
+    name.setFont (juce::FontOptions (16.5f, juce::Font::bold));
     name.setTooltip (U ("Double-clique pour renommer la piste"));
     name.setMinimumHorizontalScale (0.8f);
     name.onTextChange = [this]
@@ -632,7 +669,7 @@ HeaderView::HeaderView (ArrangeView& v, te::AudioTrack& t) : view (v), track (&t
     };
 
     muteButton.setTooltip (U ("Couper le son de la piste (muet)"));
-    muteButton.setColour (juce::TextButton::buttonOnColourId, theme::accent);
+    muteButton.setColour (juce::TextButton::buttonOnColourId, theme::mute);
     muteButton.setColour (juce::TextButton::textColourOnId, theme::background);
     muteButton.onClick = [this] { track->setMute (! track->isMuted (false)); refresh(); };
 
@@ -685,7 +722,6 @@ HeaderView::HeaderView (ArrangeView& v, te::AudioTrack& t) : view (v), track (&t
     {
         b->setWantsKeyboardFocus (false);
         b->setMouseClickGrabsKeyboardFocus (false);
-        b->setColour (juce::TextButton::buttonColourId, theme::line);
     }
 
     for (juce::Component* c : { (juce::Component*) &name, (juce::Component*) &colourButton, (juce::Component*) &armButton,
@@ -728,14 +764,25 @@ void HeaderView::refresh()
 void HeaderView::paint (juce::Graphics& g)
 {
     const bool selected = view.getSelectedTrack() == track.get();
-    g.fillAll (selected ? theme::selected : theme::panel);
+    const auto base = selected ? theme::selected.brighter (0.08f) : theme::panel;
+    g.setGradientFill (juce::ColourGradient::vertical (base.brighter (0.05f), 0.0f, base.darker (0.12f), (float) getHeight()));
+    g.fillAll();
+    g.setColour (juce::Colours::white.withAlpha (selected ? 0.1f : 0.05f));
+    g.fillRect (0, 0, getWidth(), 1);
 
-    g.setColour (track->getColour());
+    g.setColour (track->getColour().withMultipliedBrightness (selected ? 1.0f : 0.75f));
     g.fillRect (0, 0, 5, getHeight() - 1);
-    g.fillRoundedRectangle (colourButton.getBounds().toFloat().reduced (3.0f), 5.0f);
 
-    g.setColour (theme::line);
+    // La pastille de couleur, comme une étiquette collée sur la tranche.
+    const auto tag = colourButton.getBounds().toFloat().reduced (4.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.6f));
+    g.fillRoundedRectangle (tag.expanded (1.0f), 3.5f);
+    g.setColour (track->getColour());
+    g.fillRoundedRectangle (tag, 3.0f);
+
+    g.setColour (juce::Colours::black);
     g.fillRect (0, getHeight() - 1, getWidth(), 1);
+    g.fillRect (getWidth() - 1, 0, 1, getHeight());
 }
 
 void HeaderView::resized()
@@ -757,10 +804,10 @@ void HeaderView::resized()
     middle.removeFromLeft (5);
     effectsButton.setBounds (middle.removeFromLeft (36));
     pan.setBounds (middle.removeFromRight (28));
-    volume.setBounds (middle.reduced (4, 0));
+    volume.setBounds (middle.reduced (6, 0));
 
-    r.removeFromTop (7);
-    meter.setBounds (r.removeFromTop (6));
+    r.removeFromTop (6);
+    meter.setBounds (r.removeFromTop (8));
 }
 
 void HeaderView::mouseDown (const juce::MouseEvent& e)
@@ -806,19 +853,28 @@ void HeaderView::chooseColour()
 //==============================================================================
 void RulerView::paint (juce::Graphics& g)
 {
-    g.fillAll (theme::panel);
+    theme::drawPanel (g, getLocalBounds());
+    const auto lane = getLocalBounds().removeFromBottom (ArrangeView::keyLaneHeight);
+    const auto times = getLocalBounds().withTrimmedBottom (lane.getHeight());
     const auto spacing = chooseTickSpacing (view.scale.pixelsPerSecond);
-    g.setFont (12.0f);
+    const auto small = spacing / 5.0;
+    const int top = view.session.isLooping() ? loopHeight + 1 : 0;          // la barre de la boucle prend le haut
+    g.setFont (theme::label (13.0f));
 
-    for (auto t = std::floor (view.scale.startSeconds / spacing) * spacing;; t += spacing)
+    for (auto i = (juce::int64) std::floor (view.scale.startSeconds / small);; ++i)
     {
+        const auto t = (double) i * small;
         const auto x = view.scale.toX (te::TimePosition::fromSeconds (t));
 
         if (x > (float) getWidth())
             break;
 
-        g.setColour (theme::line.brighter (0.3f));
-        g.fillRect (x, (float) getHeight() - 9.0f, 1.0f, 9.0f);
+        const bool big = i % 5 == 0;
+        g.setColour (big ? theme::dimText : theme::line.brighter (0.15f));
+        g.fillRect (x, (float) times.getBottom() - (big ? 10.0f : 5.0f), 1.0f, big ? 10.0f : 5.0f);
+
+        if (! big)
+            continue;
 
         const auto total = juce::roundToInt (t * 100.0);
         auto label = juce::String::formatted ("%d:%02d", total / 6000, (total / 100) % 60);
@@ -826,18 +882,155 @@ void RulerView::paint (juce::Graphics& g)
         if (spacing < 1.0)
             label << "." << juce::String (total % 100).paddedLeft ('0', 2);
 
-        g.setColour (theme::dimText);
-        g.drawText (label, juce::roundToInt (x) + 5, 0, 70, getHeight() - 6, juce::Justification::centredLeft);
+        g.setColour (theme::text.darker (0.2f));
+        g.drawText (label, juce::roundToInt (x) + 5, top, 70, times.getHeight() - (top > 0 ? top : 5), juce::Justification::centredLeft);
     }
 
-    g.setColour (theme::line);
+    if (view.session.isLooping())
+    {
+        const auto range = view.session.getLoop();
+        const auto bar = juce::Rectangle<float>::leftTopRightBottom (view.scale.toX (range.getStart()), 1.0f, view.scale.toX (range.getEnd()), (float) loopHeight);
+        const auto colour = view.session.isRecording() ? theme::dimText : theme::accent;        // en pause pendant une prise
+        g.setColour (theme::groove);
+        g.fillRect (0, 0, getWidth(), loopHeight + 1);
+        g.setColour (colour.withAlpha (0.45f));
+        g.fillRoundedRectangle (bar, 3.0f);
+        g.setColour (colour);
+
+        for (auto x : { bar.getX(), bar.getRight() - 5.0f })
+            g.fillRoundedRectangle (x, bar.getY(), 5.0f, bar.getHeight(), 2.0f);
+    }
+
+    // La tonalité, passage par passage. Le nom reste visible à gauche tant que son passage est à l'écran.
+    g.setColour (theme::groove);
+    g.fillRect (lane);
+
+    if (view.session.edit != nullptr)
+    {
+        const auto steps = ProjectKey::getTimeline (*view.session.edit);
+        const auto font = theme::label (12.0f, true);
+        g.setFont (font);
+
+        for (size_t i = 0; i < steps.size(); ++i)
+        {
+            const auto x1 = juce::jmax (0.0f, view.scale.toX (te::TimePosition::fromSeconds (steps[i].start)));
+            const auto x2 = i + 1 < steps.size() ? view.scale.toX (te::TimePosition::fromSeconds (steps[i + 1].start)) : (float) getWidth();
+
+            if (x2 <= 0.0f || x1 >= (float) getWidth())
+                continue;
+
+            const auto area = juce::Rectangle<float>::leftTopRightBottom (x1, (float) lane.getY(), juce::jmin (x2, (float) getWidth()), (float) lane.getBottom());
+            g.setColour (theme::accent.withAlpha (i % 2 == 0 ? 0.13f : 0.24f));
+            g.fillRect (area.reduced (0.0f, 1.0f).withTrimmedRight (1.0f));
+            g.setColour (theme::accent);
+            g.fillRect (area.getX(), area.getY() + 1.0f, 2.0f, area.getHeight() - 2.0f);
+
+            // Trop étroit pour le nom entier : la forme courte, sinon rien.
+            for (auto& name : { steps[i].key.getName(), steps[i].key.getShortName() })
+                if (juce::GlyphArrangement::getStringWidth (font, name) + 10.0f < area.getWidth())
+                {
+                    g.setColour (theme::lcd);
+                    g.drawText (name, area.withTrimmedLeft (7.0f), juce::Justification::centredLeft);
+                    break;
+                }
+        }
+    }
+
+    g.setColour (juce::Colours::black);
+    g.fillRect (0, lane.getY(), getWidth(), 1);
     g.fillRect (0, getHeight() - 1, getWidth(), 1);
+}
+
+RulerView::Part RulerView::getPartAt (juce::Point<int> p) const
+{
+    if (! view.session.isLooping() || p.y >= loopHeight + 2)
+        return Part::playhead;
+
+    const auto range = view.session.getLoop();
+    const auto x1 = view.scale.toX (range.getStart()), x2 = view.scale.toX (range.getEnd());
+    const auto toStart = std::abs ((float) p.x - x1), toEnd = std::abs ((float) p.x - x2);
+    const auto reach = juce::jmax (4.0f, juce::jmin (9.0f, (x2 - x1) / 3.0f));
+
+    if (juce::jmin (toStart, toEnd) <= reach)
+        return toStart < toEnd ? Part::loopStart : Part::loopEnd;
+
+    return (float) p.x > x1 && (float) p.x < x2 ? Part::wholeLoop : Part::newLoop;
+}
+
+void RulerView::mouseMove (const juce::MouseEvent& e)
+{
+    const auto part = getPartAt (e.getPosition());
+    setMouseCursor (part == Part::loopStart || part == Part::loopEnd ? juce::MouseCursor::LeftRightResizeCursor
+                     : part == Part::wholeLoop                       ? juce::MouseCursor::DraggingHandCursor
+                                                                     : juce::MouseCursor::NormalCursor);
+}
+
+juce::String RulerView::getTooltip()
+{
+    switch (getPartAt (getMouseXYRelative()))
+    {
+        case Part::loopStart:
+        case Part::loopEnd:     return U ("Tire pour choisir où la boucle commence et finit");
+        case Part::wholeLoop:   return U ("Le passage qui se répète. Tire pour le déplacer, ou tire ses bords");
+        case Part::newLoop:     return U ("Tire ici pour choisir un autre passage à répéter");
+        case Part::playhead:    break;
+    }
+
+    return {};
+}
+
+void RulerView::mouseDown (const juce::MouseEvent& e)
+{
+    dragged = getPartAt (e.getPosition());
+    grabbed = view.scale.toTime ((float) e.x).inSeconds();
+    loopBefore = view.session.getLoop();
+
+    if (dragged == Part::playhead)
+        mouseDrag (e);
 }
 
 void RulerView::mouseDrag (const juce::MouseEvent& e)
 {
-    if (view.session.edit != nullptr && ! view.session.isRecording())
-        view.session.edit->getTransport().setPosition (view.scale.toTime ((float) e.x));
+    auto& session = view.session;
+
+    if (session.edit == nullptr || session.isRecording())
+        return;
+
+    const auto now = view.scale.toTime ((float) e.x);
+
+    if (dragged == Part::playhead)
+        return session.edit->getTransport().setPosition (now);
+
+    if (! e.mouseWasDraggedSinceMouseDown())
+        return;
+
+    // Les bords s'accrochent aux clips, au curseur et aux temps du beat.
+    const auto snapped = [&] (double seconds)
+    {
+        const auto toClips = view.snap (seconds, nullptr), beat = session.getMetronome().getNearestBeat (seconds);
+        return juce::jmax (0.0, toClips != seconds ? toClips : std::abs (beat - seconds) < 7.0 / view.scale.pixelsPerSecond ? beat : seconds);
+    };
+
+    auto start = loopBefore.getStart().inSeconds(), end = loopBefore.getEnd().inSeconds();
+
+    if (dragged == Part::loopStart)
+        start = juce::jmin (snapped (now.inSeconds()), end - Session::shortestLoop);
+    else if (dragged == Part::loopEnd)
+        end = juce::jmax (snapped (now.inSeconds()), start + Session::shortestLoop);
+    else if (dragged == Part::wholeLoop)
+    {
+        const auto length = end - start;
+        start = snapped (start + now.inSeconds() - grabbed);
+        end = start + length;
+    }
+    else
+    {
+        start = snapped (juce::jmin (grabbed, now.inSeconds()));
+        end = snapped (juce::jmax (grabbed, now.inSeconds()));
+    }
+
+    session.setLoop ({ te::TimePosition::fromSeconds (juce::jmax (0.0, start)), te::TimePosition::fromSeconds (juce::jmax (end, start + Session::shortestLoop)) });
+    view.repaint();
 }
 
 //==============================================================================
@@ -1036,13 +1229,20 @@ void ArrangeView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWh
 void ArrangeView::paint (juce::Graphics& g)
 {
     g.fillAll (theme::background);
-    g.setColour (theme::panel);
+    g.setColour (theme::panel.darker (0.15f));
     g.fillRect (0, 0, headerWidth, getHeight());
-    g.setColour (theme::dimText);
-    g.setFont (13.0f);
+
+    auto corner = juce::Rectangle<int> (headerWidth, rulerHeight);
+    theme::drawPanel (g, corner);
+    g.setColour (juce::Colours::black);
+    g.fillRect (corner.removeFromBottom (1));
+    g.fillRect (headerWidth - 1, 0, 1, getHeight());
+
     const auto n = lanes.size();
-    g.drawText (juce::String (n) + (n > 1 ? " pistes" : " piste"), 16, 0, headerWidth - 20, rulerHeight,
-                juce::Justification::centredLeft);
+    theme::drawEngraved (g, juce::String (n) + (n > 1 ? " pistes" : " piste"), corner.withTrimmedBottom (keyLaneHeight).withTrimmedLeft (14));
+    g.setFont (theme::label (11.0f));
+    g.setColour (theme::dimText);
+    g.drawText (U ("Tonalité"), corner.removeFromBottom (keyLaneHeight).withTrimmedRight (10), juce::Justification::centredRight);
 }
 
 void ArrangeView::paintOverChildren (juce::Graphics& g)
@@ -1057,7 +1257,7 @@ void ArrangeView::paintOverChildren (juce::Graphics& g)
         {
             g.setColour (theme::dimText);
             g.setFont (17.0f);
-            g.drawText (U ("Glisse un beat ici (MP3, WAV, FLAC…) ou clique sur « Importer »"),
+            g.drawText (U ("Glisse un beat ici (MP3, WAV, M4A…) ou clique sur « Importer »"),
                         below, juce::Justification::centred);
         }
     }
@@ -1071,6 +1271,16 @@ void ArrangeView::paintOverChildren (juce::Graphics& g)
         g.fillRect (juce::jmax (area.getX(), dropPosition.x), area.getY(), 2, area.getHeight());
     }
 
+    if (session.isLooping())
+    {
+        // Ce qui est hors de la boucle s'assombrit un peu : on voit tout de suite ce qui va se répéter.
+        const auto range = session.getLoop();
+        const auto left = juce::jlimit (0, area.getWidth(), juce::roundToInt (scale.toX (range.getStart()))), right = juce::jlimit (0, area.getWidth(), juce::roundToInt (scale.toX (range.getEnd())));
+        g.setColour (juce::Colours::black.withAlpha (session.isRecording() ? 0.0f : 0.28f));
+        g.fillRect (area.withWidth (left));
+        g.fillRect (area.withTrimmedLeft (right));
+    }
+
     if (session.edit != nullptr)
     {
         const auto x = scale.toX (session.edit->getTransport().getPosition());
@@ -1079,11 +1289,11 @@ void ArrangeView::paintOverChildren (juce::Graphics& g)
         {
             const auto px = (float) area.getX() + x;
             g.setColour (session.isRecording() ? theme::record : juce::Colours::white);
-            g.fillRect (px - 0.75f, (float) rulerHeight - 8.0f, 1.5f, (float) area.getHeight() + 8.0f);
+            g.fillRect (px - 0.75f, (float) (rulerHeight - keyLaneHeight) - 6.0f, 1.5f, (float) area.getHeight() + (float) keyLaneHeight + 6.0f);
 
             juce::Path marker;
-            marker.addTriangle (px - 6.0f, (float) rulerHeight - 12.0f, px + 6.0f, (float) rulerHeight - 12.0f,
-                                px, (float) rulerHeight - 2.0f);
+            const auto tip = (float) (rulerHeight - keyLaneHeight);
+            marker.addTriangle (px - 6.0f, tip - 10.0f, px + 6.0f, tip - 10.0f, px, tip);
             g.fillPath (marker);
         }
     }
@@ -1157,6 +1367,18 @@ juce::Component* ArrangeView::getTrackButton (const te::AudioTrack& t, bool armB
     return nullptr;
 }
 
+void ArrangeView::scrollToTime (te::TimePosition time)
+{
+    const auto t = time.inSeconds();
+
+    if (t >= scale.startSeconds && t < scale.startSeconds + getVisibleSeconds() * 0.95)
+        return;
+
+    scale.startSeconds = juce::jmax (0.0, t - getVisibleSeconds() * 0.1);
+    updateScrollBars();
+    layoutRows();
+}
+
 void ArrangeView::scrollToTrack (te::AudioTrack& t)
 {
     for (int i = 0; i < lanes.size(); ++i)
@@ -1208,6 +1430,36 @@ double ArrangeView::snap (double seconds, const te::Clip* ignored) const
 te::Clip::Ptr ArrangeView::getSelectedClip() const
 {
     return session.edit != nullptr && ! session.isRecording() ? session.selection.getItemsOfType<te::Clip>().getFirst() : nullptr;
+}
+
+void ArrangeView::toggleLoop()
+{
+    if (session.edit == nullptr)
+        return;
+
+    if (! session.isLooping() && session.getLoop().getLength().inSeconds() < Session::shortestLoop)
+    {
+        const auto beat = 60.0 / session.getBpm(), length = session.edit->getLength().inSeconds();
+        const auto start = juce::jmax (0.0, session.getMetronome().getNearestBeat (session.edit->getTransport().getPosition().inSeconds()));
+        auto range = te::TimeRange (te::TimePosition::fromSeconds (start), te::TimeDuration::fromSeconds (16.0 * beat));
+
+        if (const auto clip = getSelectedClip(); clip != nullptr)
+            range = clip->getEditTimeRange();
+        else if (range.getEnd().inSeconds() > length && start < length - 1.0)
+            range = range.withEnd (te::TimePosition::fromSeconds (length));
+
+        session.setLoop (range);
+    }
+
+    session.setLooping (! session.isLooping());
+    repaint();
+}
+
+void ArrangeView::loop (te::TimeRange range)
+{
+    session.setLoop (range);
+    session.setLooping (true);
+    repaint();
 }
 
 void ArrangeView::splitAtPlayhead()
@@ -1292,6 +1544,24 @@ void ArrangeView::refreshHeaders()
 }
 
 //==============================================================================
+bool ArrangeView::isInterestedInDragSource (const SourceDetails& d)
+{
+    return session.edit != nullptr && ! session.isRecording() && SoundLibrary::fromDragText (d.description.toString()) != nullptr;
+}
+
+void ArrangeView::itemDragMove (const SourceDetails& d)     { fileDragMove ({}, d.localPosition.x, d.localPosition.y); }
+void ArrangeView::itemDragExit (const SourceDetails&)       { fileDragExit ({}); }
+
+void ArrangeView::itemDropped (const SourceDetails& d)
+{
+    showDropTarget ({ -1, -1 });
+    const auto p = laneArea.getLocalPoint (this, d.localPosition);
+
+    if (const auto sound = SoundLibrary::fromDragText (d.description.toString()); sound != nullptr && onSoundDropped)
+        onSoundDropped (*sound, trackAt (p.y), te::TimePosition::fromSeconds (snap (scale.toTime ((float) juce::jmax (0, p.x)).inSeconds(), nullptr)));
+}
+
+//==============================================================================
 bool ArrangeView::isInterestedInFileDrag (const juce::StringArray& files)
 {
     for (auto& f : files)
@@ -1330,6 +1600,7 @@ void ArrangeView::valueTreePropertyChanged (juce::ValueTree& v, const juce::Iden
 {
     if (te::Clip::isClipState (v))
     {
+        needsClips = needsClips || property == te::IDs::source;
         needsLayout = true;
         triggerAsyncUpdate();
     }

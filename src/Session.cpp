@@ -1,5 +1,6 @@
 // Posavoix - Copyright (C) 2026 - licence AGPL v3 ou ultérieure, voir LICENSE.
 #include "Session.h"
+#include "SoundLibrary.h"
 
 namespace
 {
@@ -34,13 +35,61 @@ void openSoundCard (te::Engine& engine)
         dm.deviceManager.setAudioDeviceSetup (setup, true);
     }
 
+    // Le studio n'utilise pas le MIDI. Le moteur relit pourtant la liste des claviers toutes les 4 secondes, et un clavier
+    // branché pendant une prise la lui ferait jeter.
+    dm.setMidiDeviceScanIntervalSeconds (0);
     dm.dispatchPendingUpdates();
 }
+
+//==============================================================================
+/** Prévient quand la tonalité du projet, ou la place des sons, a changé. */
+struct Session::KeyWatcher  : private juce::ValueTree::Listener,
+                              private juce::AsyncUpdater
+{
+    KeyWatcher (Session& s) : session (s), state (s.edit->state)     { state.addListener (this); }
+    ~KeyWatcher() override                                           { state.removeListener (this); cancelPendingUpdate(); }
+
+private:
+    static bool matters (const juce::ValueTree& v)
+    {
+        return v.hasType (ProjectKey::type) || v.getParent().hasType (ProjectKey::type) || v.hasType (ProjectTempo::type) || v.hasType (te::IDs::AUDIOCLIP) || v.hasType (te::IDs::TRACK);
+    }
+
+    void valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& p) override
+    {
+        if (v.hasType (te::IDs::AUDIOCLIP) ? (p == te::IDs::start || p == te::IDs::length || p == te::IDs::offset || p == te::IDs::source)
+                                           : (matters (v) && ! v.hasType (te::IDs::TRACK)))
+            triggerAsyncUpdate();
+    }
+
+    void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree& child) override             { if (matters (child)) triggerAsyncUpdate(); }
+    void valueTreeChildRemoved (juce::ValueTree& parent, juce::ValueTree& child, int) override { if (matters (child) || matters (parent)) triggerAsyncUpdate(); }
+
+    void handleAsyncUpdate() override
+    {
+        for (auto autotune : session.getAutotunes())
+            autotune->updateProjectKeys();
+
+        session.updateTempo();
+
+        if (session.onKeyChanged)
+            session.onKeyChanged();
+    }
+
+    Session& session;
+    juce::ValueTree state;
+};
+
+std::shared_ptr<Session::KeyWatcher> Session::createKeyWatcher()    { return std::make_shared<KeyWatcher> (*this); }
 
 //==============================================================================
 Session::Session (te::Engine& e) : engine (e)
 {
     registerEffects (engine);
+
+    // Le format des prises, lisible même après un plantage.
+    if (auto& formats = engine.getAudioFileFormatManager(); formats.getNamedFormat (TakeFormat::name)->getFormatName() != TakeFormat::name)
+        formats.addFormat ([] { return new TakeFormat(); }, true, true);
 
     // Le moteur nomme les prises en anglais (« Voix 1 Recording 1 »).
     if (juce::LocalisedStrings::getCurrentMappings() == nullptr)     // sinon, voir installFrenchTranslations()
@@ -70,170 +119,6 @@ void Session::keepOldSettings (const juce::File& applicationData)
 
     if (old.existsAsFile() && ! settings.existsAsFile() && settings.getParentDirectory().createDirectory().wasOk())
         old.copyFileTo (settings);
-}
-
-//==============================================================================
-juce::Result Session::createProject (const juce::File& parentFolder, const juce::String& name)
-{
-    const auto legalName = juce::File::createLegalFileName (name.trim());
-
-    if (legalName.isEmpty())
-        return juce::Result::fail (U ("Le nom du projet est vide."));
-
-    const auto folder = parentFolder.getChildFile (legalName);
-
-    if (folder.exists())
-        return juce::Result::fail (U ("Un projet porte déjà ce nom : ") + legalName);
-
-    if (auto r = folder.getChildFile ("Audio").createDirectory(); r.failed())
-        return juce::Result::fail (U ("Impossible de créer le dossier du projet : ") + r.getErrorMessage());
-
-    const auto file = folder.getChildFile (legalName + fileExtension);
-    auto newEdit = te::createEmptyEdit (engine, file);
-
-    if (newEdit == nullptr)
-        return juce::Result::fail (U ("Impossible de créer le projet."));
-
-    close();
-    attachNewEdit (std::move (newEdit), file);
-
-    for (auto t : getTracks())
-        edit->deleteTrack (t);
-
-    addTrack ("Beat");
-    addTrack ("Voix 1");
-
-    if (const auto result = save(); result.failed())
-        return result;
-
-    // Un projet neuf suit ensuite le même chemin qu'un projet rouvert : rien à annuler, rien à enregistrer.
-    return openProject (file);
-}
-
-juce::Result Session::openProject (const juce::File& file)
-{
-    if (! file.existsAsFile())
-        return juce::Result::fail (U ("Ce projet n'existe plus : ") + file.getFullPathName());
-
-    // Un fichier abîmé ne doit pas remplacer le projet en cours.
-    const auto xml = juce::parseXML (file);
-
-    if (xml == nullptr || ! xml->hasTagName ("EDIT"))
-        return juce::Result::fail (U ("Ce fichier n'est pas un projet valide : ") + file.getFileName());
-
-    auto newEdit = te::loadEditFromFile (engine, file);
-
-    if (newEdit == nullptr)
-        return juce::Result::fail (U ("Impossible d'ouvrir ce projet : ") + file.getFileName());
-
-    close();
-    attachNewEdit (std::move (newEdit), file);
-    edit->getUndoManager().clearUndoHistory();
-    edit->resetChangedStatus();
-    openedAt = juce::Time::getMillisecondCounter();
-
-    if (onProjectOpened)
-        onProjectOpened();
-
-    return juce::Result::ok();
-}
-
-void Session::attachNewEdit (std::unique_ptr<te::Edit> newEdit, const juce::File& file)
-{
-    projectFile = file;
-    edit = std::move (newEdit);
-    edit->playInStopEnabled = true;     // le vu-mètre du micro marche aussi à l'arrêt
-    getAudioFolder().createDirectory();
-
-    edit->getTransport().ensureContextAllocated();
-    refreshInputs();
-}
-
-void Session::close()
-{
-    if (edit == nullptr)
-        return;
-
-    // En pratique l'interface attend la fin de l'export avant d'arriver ici : simple sécurité.
-    cancelExport();
-
-    while (isExporting())
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (5);
-
-    if (onProjectClosing)
-        onProjectClosing();
-
-    selection.deselectAll();
-    copiedClip = {};
-    edit->getTransport().stop (false, true);
-    edit.reset();
-    engine.getAudioFileManager().releaseAllFiles();     // le dossier redevient libre, au plus tard quelques secondes après
-    projectFile = juce::File();
-}
-
-juce::Result Session::save()
-{
-    if (edit == nullptr)
-        return juce::Result::fail (U ("Aucun projet ouvert."));
-
-    makeAudioPathsRelative();
-
-    if (! te::EditFileOperations (*edit).save (false, true, false) || ! projectFile.existsAsFile())
-        return juce::Result::fail (U ("La sauvegarde a échoué. Vérifie que le disque n'est pas plein : ")
-                                     + projectFile.getFullPathName());
-
-    edit->resetChangedStatus();
-    return juce::Result::ok();
-}
-
-juce::Result Session::saveCopyAs (const juce::String& newName)
-{
-    if (auto r = save(); r.failed())
-        return r;
-
-    const auto legalName = juce::File::createLegalFileName (newName.trim());
-    const auto source = projectFile.getParentDirectory();
-    const auto target = source.getSiblingFile (legalName);
-
-    if (legalName.isEmpty())
-        return juce::Result::fail (U ("Le nom du projet est vide."));
-
-    if (target.exists())
-        return juce::Result::fail (U ("Un projet porte déjà ce nom : ") + legalName);
-
-    if (! source.copyDirectoryTo (target))
-        return juce::Result::fail (U ("La copie du projet a échoué."));
-
-    const auto newFile = target.getChildFile (legalName + fileExtension);
-
-    if (! target.getChildFile (projectFile.getFileName()).moveFileTo (newFile))
-        return juce::Result::fail (U ("La copie du projet a échoué."));
-
-    return openProject (newFile);
-}
-
-bool Session::hasUnsavedChanges() const
-{
-    if (edit == nullptr)
-        return false;
-
-    // Un plugin VST3 annonce souvent des « changements » juste après son ouverture : ce ne sont pas ceux de l'utilisateur.
-    if (juce::Time::getMillisecondCounter() - openedAt < 1500 && ! edit->getUndoManager().canUndo())
-        edit->resetChangedStatus();
-
-    return edit->hasChangedSinceSaved();
-}
-
-void Session::makeAudioPathsRelative()
-{
-    const auto folder = projectFile.getParentDirectory();
-
-    for (auto track : getTracks())
-        for (auto clip : track->getClips())
-            if (auto wave = dynamic_cast<te::WaveAudioClip*> (clip))
-                if (const auto path = wave->state[te::IDs::source].toString(); juce::File::isAbsolutePath (path))
-                    if (const juce::File f (path); f.isAChildOf (folder))
-                        wave->state.setProperty (te::IDs::source, f.getRelativePathFrom (folder), nullptr);
 }
 
 //==============================================================================
@@ -303,56 +188,110 @@ void Session::setTrackColour (te::AudioTrack& track, juce::Colour colour)
 //==============================================================================
 bool Session::canImport (const juce::File& f)
 {
-    return f.hasFileExtension ("wav;mp3;flac;ogg;aif;aiff;wma");
+    return f.hasFileExtension (getImportExtensions());
 }
 
-juce::Result Session::copyAudioIntoFolder (const juce::File& source, const juce::File& audioFolder, juce::File& result)
+juce::String Session::getImportExtensions()
 {
+    return "wav;mp3;flac;ogg;aif;aiff;" + MediaCodec::getReadableExtensions();
+}
+
+/** Convertit un son en WAV 24 bits, et vérifie qu'il est bien entier sur le disque. */
+static juce::Result writeWav (juce::AudioFormatReader& reader, const juce::File& target, const MediaCodec::Progress& progress)
+{
+    const auto size = reader.lengthInSamples * juce::jlimit (1u, 2u, reader.numChannels) * 3;
+    auto stream = target.createOutputStream();
+
+    if (stream == nullptr || safefile::getFreeSpace (target) < size || ! safefile::canWrite (size))
+        return juce::Result::fail ("place");
+
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::AudioFormatWriter> writer (wav.createWriterFor (stream.get(), reader.sampleRate, juce::jlimit (1u, 2u, reader.numChannels), 24, {}, 0));
+
+    if (writer == nullptr)
+        return juce::Result::fail ("format");
+
+    stream.release();   // le writer en est maintenant propriétaire
+    const auto total = reader.lengthInSamples, step = (juce::int64) reader.sampleRate;
+    bool ok = true;
+
+    for (juce::int64 p = 0; ok && p < total; p += step)
+        ok = (progress == nullptr || progress ((float) p / (float) total)) && writer->writeFromAudioReader (reader, p, juce::jmin (step, total - p));
+
+    writer.reset();
+
+    if (! ok || target.getSize() < size)
+        return juce::Result::fail ("ecriture");
+
+    return safefile::flush (target);
+}
+
+/** Vrai pour un M4A ou une vidéo, même mal nommé : lu comme un MP3, il ne donnerait que du bruit. */
+static bool isForWindows (const juce::File& source)
+{
+    char start[8] = {};
+
+    if (juce::FileInputStream in (source); in.openedOk())
+        in.read (start, sizeof (start));
+
+    return source.hasFileExtension (MediaCodec::getReadableExtensions()) || juce::String (start + 4, 4) == "ftyp";
+}
+
+juce::Result Session::copyAudioIntoFolder (const juce::File& source, const juce::File& audioFolder, juce::File& result, const MediaCodec::Progress& progress)
+{
+    if (! source.existsAsFile())
+        return juce::Result::fail (U ("Ce fichier n'existe plus : ") + source.getFullPathName());
+
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
 
-    std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (source));
-
-    if (reader == nullptr || reader->lengthInSamples <= 0 || reader->sampleRate <= 0)
-        return juce::Result::fail (U ("Ce fichier audio ne peut pas être lu : ") + source.getFileName());
-
-    if (auto r = audioFolder.createDirectory(); r.failed())
-        return r;
+    std::unique_ptr<juce::AudioFormatReader> reader (isForWindows (source) ? nullptr : formats.createReaderFor (source));
 
     const auto target = uniqueFile (audioFolder, source.getFileNameWithoutExtension(), ".wav");
+    const auto failed = [&] { return juce::Result::fail (U ("« ") + source.getFileName() + U (" » n'a pas pu être importé. ") + safefile::explainFailure (target)); };
 
-    if (source.hasFileExtension ("wav"))
+    if (auto r = audioFolder.createDirectory(); r.failed())
+        return failed();
+
+    // Un M4A ou un son mal nommé : Windows sait lire ce que JUCE ne connaît pas.
+    if (reader == nullptr || reader->lengthInSamples <= 0 || reader->sampleRate <= 0)
     {
         reader.reset();
 
-        if (! source.copyFileTo (target))
-            return juce::Result::fail (U ("La copie du fichier a échoué : ") + source.getFileName());
+        if (const auto r = MediaCodec::decodeToWav (source, target, progress); r.failed())
+            return r;
+    }
+    else if (source.hasFileExtension ("wav"))
+    {
+        reader.reset();
+
+        if (const auto r = safefile::copy (source, target); r.failed())
+            return juce::Result::fail (U ("« ") + source.getFileName() + U (" » n'a pas pu être importé. ") + r.getErrorMessage());
     }
     else
     {
-        auto stream = target.createOutputStream();
+        // Converti à côté, puis mis en place : un import coupé en route ne laisse pas un son tronqué dans le projet.
+        const auto ready = safefile::getReadyFile (target);
 
-        if (stream == nullptr)
-            return juce::Result::fail (U ("Impossible d'écrire dans le dossier du projet."));
-
-        juce::WavAudioFormat wav;
-        std::unique_ptr<juce::AudioFormatWriter> writer (wav.createWriterFor (stream.get(), reader->sampleRate,
-                                                                             juce::jlimit (1u, 2u, reader->numChannels),
-                                                                             24, {}, 0));
-        if (writer == nullptr)
-            return juce::Result::fail (U ("La conversion a échoué : ") + source.getFileName());
-
-        stream.release();   // le writer en est maintenant propriétaire
-
-        if (! writer->writeFromAudioReader (*reader, 0, reader->lengthInSamples))
+        if (const auto r = writeWav (*reader, ready, progress); r.failed() || safefile::replace (ready, target).failed())
         {
-            writer.reset();
-            target.deleteFile();
-            return juce::Result::fail (U ("La conversion a échoué : ") + source.getFileName());
+            ready.deleteFile();
+            return failed();
         }
     }
 
     result = target;
+    return juce::Result::ok();
+}
+
+juce::Result Session::bringSoundBack (const juce::File& source, const juce::File& missing, const juce::File& audioFolder, juce::File& result, const MediaCodec::Progress& progress)
+{
+    if (const auto copied = copyAudioIntoFolder (source, audioFolder, result, progress); copied.failed())
+        return copied;
+
+    if (const auto place = audioFolder.getChildFile (missing.getFileName()); place != result && ! place.exists() && place.hasFileExtension (result.getFileExtension()) && result.moveFileTo (place))
+        result = place;
+
     return juce::Result::ok();
 }
 
@@ -501,10 +440,16 @@ void Session::smoothCuts()
             if (wave == nullptr || wave->getPosition().getLength().inSeconds() < shortest * 3.0)
                 continue;
 
-            if (wave->getFadeIn().inSeconds() < shortest && std::none_of (clips.begin(), clips.end(), [&] (auto o) { return continues (o, c); }))
+            // Un son livré commence et finit déjà proprement : seuls ses bords coupés ont besoin d'un fondu.
+            const auto place = wave->getPosition();
+            const bool clean = SoundLibrary::isFromLibrary (*wave);
+            const bool wholeStart = clean && place.getOffset().inSeconds() < 1.0e-6;
+            const bool wholeEnd = clean && (place.getOffset() + place.getLength()).inSeconds() > wave->getSourceLength().inSeconds() - 1.0e-4;
+
+            if (! wholeStart && wave->getFadeIn().inSeconds() < shortest && std::none_of (clips.begin(), clips.end(), [&] (auto o) { return continues (o, c); }))
                 wave->setFadeIn (te::TimeDuration::fromSeconds (shortest));
 
-            if (wave->getFadeOut().inSeconds() < shortest && std::none_of (clips.begin(), clips.end(), [&] (auto o) { return continues (c, o); }))
+            if (! wholeEnd && wave->getFadeOut().inSeconds() < shortest && std::none_of (clips.begin(), clips.end(), [&] (auto o) { return continues (c, o); }))
                 wave->setFadeOut (te::TimeDuration::fromSeconds (shortest));
         }
     }
@@ -551,6 +496,10 @@ StudioEffect* Session::addEffect (te::AudioTrack& track, const juce::String& typ
 
     if (effect == nullptr)
         return nullptr;
+
+    // Un nouvel autotune suit la tonalité du projet. Tant qu'elle est inconnue, il utilise ses propres réglages.
+    if (effect->canFollowKey())
+        effect->state.setProperty (StudioEffect::followProp, true, nullptr);
 
     // Les effets passent avant le volume de la piste, pour que le curseur règle le son final.
     int index = track.pluginList.indexOf (track.getVolumePlugin());
@@ -629,7 +578,8 @@ juce::var Session::getTrackEffects (const te::AudioTrack& track)
         {
             auto settings = std::make_unique<juce::DynamicObject>();
 
-            for (int i = 0; i < (int) effect->info.params.size(); ++i)
+            // Un autotune qui suit le projet donne un preset sans tonalité : il suivra aussi celle du prochain projet.
+            for (int i = effect->isFollowingKey() ? StudioEffect::scaleParam + 1 : 0; i < (int) effect->info.params.size(); ++i)
                 settings->setProperty (effect->info.params[(size_t) i].id, effect->getValue (i));
 
             e->setProperty ("type", effect->info.type);
@@ -681,6 +631,17 @@ juce::StringArray Session::applyPreset (te::AudioTrack& track, const juce::var& 
         {
             state = te::createValueTree (te::IDs::PLUGIN, te::IDs::type, type);
             state.setProperty ("marche", isOn, nullptr);
+
+            if (const auto& settings = e["settings"]; type == "studioAutotune" && ! settings.hasProperty ("key") && ! settings.hasProperty ("scale"))
+            {
+                bool follow = true;
+
+                for (auto old : getEffects (track))
+                    if (old->info.type == type)
+                        follow = old->isFollowingKey();
+
+                state.setProperty (StudioEffect::followProp, follow, nullptr);
+            }
 
             for (auto& p : info->params)
             {
@@ -735,6 +696,116 @@ juce::StringArray Session::applyPreset (te::AudioTrack& track, const juce::var& 
         track.pluginList.insertPlugin (plugin, track.pluginList.indexOf (track.getVolumePlugin()), nullptr);
 
     return missing;
+}
+
+//==============================================================================
+void Session::findKey (const juce::File& file, bool replaceManualChoice)
+{
+    if (edit == nullptr)
+        return;
+
+    stopFindingKey();
+    findingKey = true;
+    keyProgress = 0.0f;
+    stopKeySearch = false;
+
+    keyPool.addJob ([this, file, replaceManualChoice, search = ++keySearch, weak = juce::WeakReference<Session> (this)]
+    {
+        const auto analysis = KeyFinder::analyse (file, [this] (float done) { keyProgress = done; return ! stopKeySearch; });
+
+        if (stopKeySearch)
+            return;
+
+        juce::MessageManager::callAsync ([weak, analysis, file, search, replaceManualChoice]
+        {
+            // Le projet a pu être fermé, ou une autre analyse demandée, entre-temps.
+            if (weak == nullptr || ! weak->findingKey || weak->keySearch != search)
+                return;
+
+            weak->findingKey = false;
+
+            // Un résultat moins bon ne cache pas ce qu'on savait déjà, sauf si la personne a demandé l'analyse de ce son-là.
+            ProjectKey::setAnalysis (*weak->edit, analysis, file.getFileName(), replaceManualChoice && analysis.hasKey());
+
+            if (replaceManualChoice && analysis.isUsable() && ProjectKey::isChosenByHand (*weak->edit))
+                weak->setKeyByHand ({});
+
+            if (weak->onKeyFound)
+                weak->onKeyFound (analysis);
+        });
+    });
+}
+
+juce::File Session::findSoundToAnalyse() const
+{
+    if (edit == nullptr || ! ProjectKey::needsAnalysis (*edit))
+        return {};
+
+    return findLongestImport (KeyFinder::shortest, [this] (auto& file) { return ! ProjectKey::getAnalysisOf (*edit, file.getFileName()).has_value(); });
+}
+
+juce::File Session::findLongestImport (double shortest, const std::function<bool (const juce::File&)>& isWanted) const
+{
+    // Le plus long son importé : c'est presque toujours le beat.
+    juce::File best;
+    double longest = shortest - 0.001;
+
+    for (auto track : getTracks())
+        for (auto clip : track->getClips())
+            if (auto wave = dynamic_cast<te::WaveAudioClip*> (clip); wave != nullptr && ! isTake (*wave) && ! SoundLibrary::isFromLibrary (*wave))
+                if (const auto file = wave->getCurrentSourceFile(); file != best && (isWanted == nullptr || isWanted (file)))
+                    if (const auto length = te::AudioFile (engine, file).getLength(); length > longest)
+                    {
+                        best = file;
+                        longest = length;
+                    }
+
+    return best;
+}
+
+void Session::stopFindingKey()
+{
+    stopKeySearch = true;
+    keyPool.removeAllJobs (true, 20000);
+    findingKey = false;
+}
+
+std::optional<MusicalKey> Session::getKeyAtPlayhead() const
+{
+    return edit != nullptr ? ProjectKey::getKeyAt (*edit, edit->getTransport().getPosition().inSeconds()) : std::nullopt;
+}
+
+void Session::setKeyByHand (ProjectKey::Timeline steps)
+{
+    if (edit == nullptr)
+        return;
+
+    edit->getUndoManager().beginNewTransaction();
+    ProjectKey::setByHand (*edit, std::move (steps));
+}
+
+juce::Array<StudioEffect*> Session::getAutotunes() const
+{
+    juce::Array<StudioEffect*> result;
+
+    for (auto track : getTracks())
+        for (auto effect : getEffects (*track))
+            if (effect->canFollowKey())
+                result.add (effect);
+
+    return result;
+}
+
+void Session::makeAutotunesFollowKey()
+{
+    if (edit == nullptr)
+        return;
+
+    edit->getUndoManager().beginNewTransaction();
+
+    for (auto autotune : getAutotunes())
+        if (! autotune->isFollowingKey())
+            autotune->setFollowingKey (true);
 }
 
 //==============================================================================
@@ -818,8 +889,9 @@ void Session::refreshInputs()
     for (auto d : getInputs())
     {
         d->setFilenameMask (mask);
+        d->setOutputFormat (TakeFormat::name);
         d->setBitDepth (24);
-        d->setMergeMode (te::WaveInputDevice::getMergeModes()[1]);      // une nouvelle prise remplace l'ancienne
+        d->setMergeMode (te::WaveInputDevice::getMergeModes()[0]);      // c'est settleTake() qui range la prise parmi les autres clips
         d->setMonitorMode (isMonitoring() ? te::InputDevice::MonitorMode::automatic
                                           : te::InputDevice::MonitorMode::off);
         d->setRecordAdjustmentMs (getLatencyOffsetMs());
@@ -836,8 +908,11 @@ void Session::refreshInputs()
 
 bool Session::isMonitoring() const          { return prefs (engine).getBoolValue (monitoringProp, false); }
 
-void Session::setMonitoring (bool on)
+bool Session::setMonitoring (bool on)
 {
+    if (isRecording())
+        return false;
+
     prefs (engine).setValue (monitoringProp, on);
 
     for (auto d : getInputs())
@@ -846,6 +921,8 @@ void Session::setMonitoring (bool on)
 
     if (edit != nullptr)
         edit->restartPlayback();
+
+    return true;
 }
 
 double Session::getLatencyOffsetMs() const  { return prefs (engine).getDoubleValue (latencyProp, 0.0); }
@@ -909,6 +986,51 @@ void Session::setArmed (te::AudioTrack& track, bool shouldArm)
 }
 
 //==============================================================================
+void Session::stepHistory (bool back)
+{
+    if (edit == nullptr || isRecording())
+        return;
+
+    /** Le moteur note parfois à part un détail d'un clip déjà enlevé. L'annuler ne change rien à l'écran, et Ctrl+Z semblerait en panne. */
+    struct Watcher  : private juce::ValueTree::Listener
+    {
+        explicit Watcher (const juce::ValueTree& v) : state (v)     { state.addListener (this); }
+        ~Watcher() override                                         { state.removeListener (this); }
+
+        void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier& p) override   { changed = changed || p != te::IDs::lastSignificantChange; }
+        void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree&) override                 { changed = true; }
+        void valueTreeChildRemoved (juce::ValueTree&, juce::ValueTree&, int) override          { changed = true; }
+        juce::ValueTree state;
+        bool changed = false;
+    };
+
+    // Le moteur range aussi l'ordre des clips dans le fichier, un instant après leur arrivée. Seul l'ordre des pistes et des effets se voit.
+    const auto getOrder = [this]
+    {
+        juce::StringArray order;
+
+        for (auto track : getTracks())
+        {
+            order.add (track->itemID.toString());
+
+            for (auto plugin : track->pluginList)
+                order.add (plugin->itemID.toString());
+        }
+
+        return order;
+    };
+
+    Watcher watcher (edit->state);
+    const auto order = getOrder();
+    auto& history = edit->getUndoManager();
+
+    while (! watcher.changed && getOrder() == order && (back ? history.canUndo() : history.canRedo()))
+        if (back)
+            edit->undo();
+        else
+            edit->redo();
+}
+
 bool Session::isPlaying() const     { return edit != nullptr && edit->getTransport().isPlaying(); }
 bool Session::isRecording() const   { return edit != nullptr && edit->getTransport().isRecording(); }
 
@@ -924,45 +1046,65 @@ void Session::togglePlay()
     else if (transport.isPlaying())
         transport.stop (false, false);
     else
+    {
+        transport.looping = isLooping();
         transport.play (false);
+    }
 }
 
-juce::Result Session::toggleRecord()
+//==============================================================================
+static const juce::Identifier loopProp ("boucle"), metronomeProp ("metronome");
+
+bool Session::isLooping() const         { return edit != nullptr && (bool) edit->state[loopProp] && getLoop().getLength().inSeconds() >= shortestLoop - 0.001; }
+
+te::TimeRange Session::getLoop() const  { return edit != nullptr ? edit->getTransport().getLoopRange() : te::TimeRange(); }
+
+void Session::setLoop (te::TimeRange range)
 {
-    if (edit == nullptr || isExporting())
-        return juce::Result::ok();
+    if (edit == nullptr)
+        return;
+
+    const auto start = juce::jmax (0.0, range.getStart().inSeconds());
+    edit->getTransport().setLoopRange ({ te::TimePosition::fromSeconds (start), te::TimePosition::fromSeconds (juce::jmax (start + shortestLoop, range.getEnd().inSeconds())) });
+}
+
+void Session::setLooping (bool shouldLoop)
+{
+    if (edit == nullptr)
+        return;
+
+    edit->state.setProperty (loopProp, shouldLoop, nullptr);
+
+    // Toucher à la boucle du moteur couperait la prise. Le choix prendra effet à la prochaine lecture.
+    if (isRecording())
+        return;
 
     auto& transport = edit->getTransport();
+    transport.looping = isLooping();
 
-    if (transport.isRecording())
-    {
-        edit->getUndoManager().beginNewTransaction();       // un seul Ctrl+Z annule toute la prise
-        transport.stop (false, false);
-
-        // Le moteur remet les clips dans l'ordre juste après : on resauve pour que le projet ne semble pas modifié.
-        juce::MessageManager::callAsync ([weak = juce::WeakReference<Session> (this), file = projectFile]
-        {
-            if (weak != nullptr && weak->projectFile == file && ! weak->isRecording())
-                weak->save();
-        });
-
-        return save();      // une prise terminée est tout de suite à l'abri
-    }
-
-    if (getSelectedInput() == nullptr)
-        return juce::Result::fail (U ("Aucun micro trouvé. Branche ton micro puis choisis-le dans « Audio »."));
-
-    if (getArmedTrack() == nullptr)
-        return juce::Result::fail (U ("Clique d'abord sur le bouton rouge de la piste où tu veux enregistrer."));
-
-    getAudioFolder().createDirectory();
-    transport.record (false);
-
-    if (! transport.isRecording())
-        return juce::Result::fail (U ("L'enregistrement n'a pas pu démarrer. Vérifie le micro dans « Audio »."));
-
-    return juce::Result::ok();
+    if (isLooping() && isPlaying() && ! getLoop().contains (transport.getPosition()))
+        transport.setPosition (getLoop().getStart());
 }
+
+bool Session::isMetronomeOn() const     { return edit != nullptr && (bool) edit->state[metronomeProp]; }
+
+void Session::setMetronome (bool on)
+{
+    if (edit == nullptr)
+        return;
+
+    edit->state.setProperty (metronomeProp, on, nullptr);
+    metronome.setOn (on);
+}
+
+bool Session::hasCountIn() const        { return static_cast<int> (engine.getPropertyStorage().getProperty (te::SettingID::countInMode, 0)) != 0; }
+
+void Session::setCountIn (bool on)
+{
+    engine.getPropertyStorage().setProperty (te::SettingID::countInMode, (int) (on ? te::Edit::CountIn::oneBar : te::Edit::CountIn::none));
+}
+
+int Session::getCount() const           { return isRecording() ? metronome.getCount (edit->getTransport().getPosition()) : 0; }
 
 void Session::returnToStart()
 {
@@ -970,12 +1112,100 @@ void Session::returnToStart()
         edit->getTransport().setPosition (0s);
 }
 
-double Session::getBpm() const      { return edit != nullptr ? edit->tempoSequence.getTempo (0)->getBpm() : 120.0; }
+double Session::getBpm() const      { return edit != nullptr ? ProjectTempo::getBpm (*edit) : 120.0; }
 
-void Session::setBpm (double bpm)
+bool Session::setBpm (std::optional<double> bpm)
 {
-    if (edit != nullptr)
-        edit->tempoSequence.getTempo (0)->setBpm (juce::jlimit (30.0, 300.0, bpm));
+    if (edit == nullptr || isRecording() || isExporting())
+        return false;
+
+    edit->getUndoManager().beginNewTransaction();
+    ProjectTempo::setManual (*edit, bpm);
+
+    // Le moteur garderait le même temps, donc la musique sauterait à un autre endroit : on reprend exactement où on était.
+    auto& transport = edit->getTransport();
+    const bool playing = transport.isPlaying();
+    const auto position = transport.getPosition();
+
+    if (playing)
+        transport.stop (false, false);
+
+    updateTempo();
+
+    if (playing)
+    {
+        transport.setPosition (position);
+        transport.play (false);
+    }
+
+    return true;
+}
+
+void Session::updateTempo()
+{
+    if (edit == nullptr || isRecording() || isPlaying() || isExporting())
+        return;
+
+    if (ProjectTempo::isPending (*edit))
+    {
+        auto& transport = edit->getTransport();
+        const auto position = transport.getPosition();
+        ProjectTempo::apply (*edit);
+        transport.setPosition (position);
+    }
+
+    metronome.setGrid (60.0 / getBpm(), ProjectTempo::getAnchor (*edit));
+}
+
+void Session::setFoundTempo (const juce::File& file, const TempoAnalysis& a, bool wanted)
+{
+    if (edit == nullptr)
+        return;
+
+    ProjectTempo::setAnalysis (*edit, a, file.getFileName(), te::AudioFile (engine, file).getLength(), wanted);
+    updateTempo();
+}
+
+void Session::findTempo()
+{
+    const auto file = findLongestImport (TempoFinder::shortest, {});
+
+    if (file == juce::File() || findingTempo || isRecording())
+        return;
+
+    juce::String name;
+
+    for (auto clip : ProjectKey::findClips (*edit, file.getFileName()))
+        name = clip->getName();
+
+    findingTempo = true;
+
+    tempoPool.addJob ([weak = juce::WeakReference<Session> (this), project = projectFile, file, name]
+    {
+        const auto found = ProjectTempo::combine (TempoFinder::analyse (file), TempoFinder::fromFileName (name));
+
+        juce::MessageManager::callAsync ([weak, project, file, found]
+        {
+            if (weak == nullptr)
+                return;
+
+            weak->findingTempo = false;
+
+            if (weak->projectFile != project)
+                return;
+
+            if (found.isUsable())
+            {
+                weak->edit->getUndoManager().beginNewTransaction();
+                ProjectTempo::setManual (*weak->edit, {});
+            }
+
+            weak->setFoundTempo (file, found, found.isUsable());
+
+            if (weak->onTempoFound)
+                weak->onTempoFound (found);
+        });
+    });
 }
 
 //==============================================================================
@@ -998,86 +1228,3 @@ te::TimePosition Session::getEndWithTails() const
 
     return end;
 }
-
-te::Renderer::Parameters Session::createExportParameters (const juce::File& destination) const
-{
-    te::Renderer::Parameters p (*edit);
-    p.destFile = destination;
-    p.audioFormat = engine.getAudioFileFormatManager().getWavFormat();
-    p.bitDepth = 24;
-    p.sampleRateForAudio = 44100.0;
-    p.blockSizeForAudio = 512;
-    p.time = { te::TimePosition(), getEndWithTails() };
-    p.canRenderInMono = false;
-    p.useMasterPlugins = true;
-    p.checkNodesForAudio = false;
-    p.tracksToDo = te::toBitSet (te::getAllTracks (*edit));
-    return p;
-}
-
-juce::Result Session::startExport (const juce::File& destination, std::function<void (juce::Result)> finished)
-{
-    if (edit == nullptr || isExporting() || isRecording())
-        return juce::Result::fail (U ("L'export n'est pas possible pour le moment."));
-
-    if (edit->getLength() <= te::TimeDuration())
-        return juce::Result::fail (U ("Le projet est vide : importe un beat ou enregistre ta voix d'abord."));
-
-    if (destination.existsAsFile() && ! destination.deleteFile())
-        return juce::Result::fail (U ("Ce fichier est utilisé par un autre logiciel : ") + destination.getFileName());
-
-    edit->getTransport().stop (false, true);
-
-    juce::WeakReference<Session> weak (this);
-
-    exportHandle = te::EditRenderer::render (createExportParameters (destination),
-        [weak, finished, destination] (tl::expected<juce::File, std::string> result)
-        {
-            auto outcome = result ? juce::Result::ok()
-                                  : juce::Result::fail (juce::String::fromUTF8 (result.error().c_str()));
-
-            juce::MessageManager::callAsync ([weak, finished, destination, outcome]
-            {
-                if (weak == nullptr || weak->exportHandle == nullptr)
-                    return;
-
-                // En se terminant, l'export demande un dernier travail au thread principal. L'attendre ici
-                // bloquerait les deux : un autre thread l'attend, puis prévient quand tout est fini.
-                weak->exportEnding = true;
-
-                std::thread ([weak, finished, destination, outcome, handle = std::move (weak->exportHandle)]() mutable
-                {
-                    handle.reset();
-
-                    juce::MessageManager::callAsync ([weak, finished, destination, outcome]
-                    {
-                        if (weak == nullptr)
-                            return;
-
-                        weak->exportEnding = false;
-                        weak->edit->getTransport().ensureContextAllocated();
-
-                        if (outcome.failed())
-                            destination.deleteFile();
-
-                        if (finished)
-                            finished (outcome);
-
-                        if (weak != nullptr)
-                            if (auto next = std::exchange (weak->onExportEnded, nullptr))
-                                next();
-                    });
-                }).detach();
-            });
-        });
-
-    return juce::Result::ok();
-}
-
-void Session::cancelExport()
-{
-    if (exportHandle != nullptr)
-        exportHandle->cancel();
-}
-
-float Session::getExportProgress() const    { return exportHandle != nullptr ? exportHandle->getProgress() : 0.0f; }
